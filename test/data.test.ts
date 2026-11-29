@@ -10,6 +10,7 @@ import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 
 import {
+  pinGlyph,
   relativeTime,
   resolveLocaleId,
   sessionStatusOf,
@@ -777,6 +778,22 @@ test('STATUS_MARK_RANK: the order matches sessionStatusOf precedence', () => {
   assert.ok(STATUS_MARK_RANK.warning > STATUS_MARK_RANK.ongoing)
   assert.ok(STATUS_MARK_RANK.ongoing > STATUS_MARK_RANK.done)
   assert.ok(STATUS_MARK_RANK.done > STATUS_MARK_RANK.idle)
+})
+
+test('pinGlyph: a pinned project shows the filled pin, an unpinned one the outline', () => {
+  // 宿主 ui-workspace/session-actions/PinSession.tsx 用同一对约定：
+  //   pinned ? <IconPinFillRegular /> : <IconPinOutlineRegular />
+  // 实心 = 已置顶，与描边区分。销路只有这两个方向，所以直接断言字符串。
+  assert.equal(pinGlyph(true), 'fill')
+  assert.equal(pinGlyph(false), 'outline')
+})
+
+test('pinGlyph: a non-boolean input degrades to the outline pin', () => {
+  // 跨边界输入可能畸形（undefined / null / 字符串）。未置顶是安全默认：
+  // 误显示实心会让用户以为已置顶，而实际没有；误显示描边只是少了一次提示。
+  assert.equal(pinGlyph(undefined), 'outline')
+  assert.equal(pinGlyph(null), 'outline')
+    assert.equal(pinGlyph('true'), 'outline')
 })
 
 test('normalizeTasks: unwraps RemoteResult, keeps every status, reads fallback fields', () => {

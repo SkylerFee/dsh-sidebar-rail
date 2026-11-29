@@ -295,6 +295,13 @@
   cursor:pointer; color:var(--dsw-alias-label-tertiary); }
 .dsr-project-action:hover, .dsr-project-action:focus-visible {
   background:var(--dsw-alias-interactive-bg-active); color:var(--dsw-alias-label-primary); }
+/* A pinned project's pin is filled AND inked: the fill alone reads as a slightly
+   heavier glyph at 13px, so the colour carries the "this is on" signal the way the
+   host's active row tint does. Hover/focus still wins so the control stays
+   responsive; only the resting colour differs. */
+.dsr-project-pin[data-pinned="true"] { color:var(--dsw-alias-state-business-primary); }
+.dsr-project-pin[data-pinned="true"]:hover, .dsr-project-pin[data-pinned="true"]:focus-visible {
+  color:var(--dsw-alias-label-primary); }
 /* The expanded session list is indented under its project, on the host's tree
    step of 12px per level (ui-workspace WorkspaceBrowser.tsx sets
    --dsh-workspace-indent to depth * 12px). The project row itself is the parent
