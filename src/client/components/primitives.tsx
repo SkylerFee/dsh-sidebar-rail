@@ -9,6 +9,7 @@ import { Component, useState } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
 import { h } from '../jsx.ts'
 import { useTitleMarquee } from '../hooks/use-title-marquee.ts'
+import { pinGlyph } from '../model/formatting.ts'
 import type { SessionMark } from '../model/types.ts'
 
 /** 图标公共入参：尺寸与子节点（`<path>`、`<circle>` 等）。 */
@@ -75,12 +76,31 @@ export function IconUser(props: { readonly size?: number | undefined }): ReactNo
     h('path', { d: 'M5 19.4c0-3 3.1-5 7-5s7 2 7 5' }))
 }
 
-/** 工作区行尾部的小图钉。 */
-export function IconPin(): ReactNode {
+/**
+ * 工作区行尾部的小图钉。
+ *
+ * 图形与宿主 `ui-primitives` 的 `pin-outline` / `pin-fill` 同一套关系：形状不变，
+ * 实心表示已置顶。填写与描边共用同一条 `d`，所以两种状态之间切换时行宽不跳。
+ * 颜色另由 CSS 决定（`.dsr-project-pin[data-pinned="true"]`）——只有填充在 13px
+ * 下几乎看不出来，颜色才是真正被看见的那一半。
+ * @param props.glyph - `'fill'`（已置顶）或 `'outline'`（未置顶）；
+ *   由 `model/formatting.ts` 的 `pinGlyph` 判定，缺省按描边处理。
+ * @returns 图钉图标。
+ */
+export function IconPin(props: { readonly glyph?: 'fill' | 'outline' | undefined }): ReactNode {
+  const filled = props.glyph === 'fill'
   return h('svg', {
-    viewBox: '0 0 24 24', width: 13, height: 13, fill: 'none', stroke: 'currentColor',
+    viewBox: '0 0 24 24', width: 13, height: 13,
+    // 实心只填充主体，针脚（第二条 path）始终是线，否则整枚图钉会糊成一团。
+    fill: 'none', stroke: 'currentColor',
     strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
-  }, h('path', { d: 'M9 4.5h6l-.8 5.2 3.3 3.3v1.5H6.5V13l3.3-3.3z' }), h('path', { d: 'M12 14.5V20' }))
+    'data-pin-glyph': filled ? 'fill' : 'outline',
+  },
+  h('path', {
+    d: 'M9 4.5h6l-.8 5.2 3.3 3.3v1.5H6.5V13l3.3-3.3z',
+    fill: filled ? 'currentColor' : 'none',
+  }),
+  h('path', { d: 'M12 14.5V20' }))
 }
 
 /**
@@ -236,13 +256,14 @@ export function Row(props: RowProps): ReactNode {
     h('button', {
       type: 'button',
       className: 'dsr-row-action',
+      'aria-pressed': props.pinned === true,
       'aria-label': props.pinLabel,
       title: props.pinLabel,
       onClick: (event: { stopPropagation(): void }) => {
         event.stopPropagation()
         props.onTogglePin?.()
       },
-    }, h(IconPin)))
+    }, h(IconPin, { glyph: pinGlyph(props.pinned) })))
 }
 
 /** 项目行的入参。 */
@@ -325,14 +346,18 @@ export function ProjectRow(props: ProjectRowProps): ReactNode {
       }, h(IconPlus)),
       h('button', {
         type: 'button',
-        className: 'dsr-project-action',
+        className: 'dsr-project-action dsr-project-pin',
+        // 已置顶的按钮同时标记状态：视觉上实心，语义上 `aria-pressed`，
+        // 读屏用户也能知道当前是「按下去」的状态，而不只靠图标填充区分。
+        'aria-pressed': props.pinned === true,
+        'data-pinned': props.pinned === true ? 'true' : undefined,
         'aria-label': props.pinLabel,
         title: props.pinLabel,
         onClick: (event: { stopPropagation(): void }) => {
           event.stopPropagation()
           props.onTogglePin()
         },
-      }, h(IconPin))),
+      }, h(IconPin, { glyph: pinGlyph(props.pinned) }))),
     props.open === true
       ? h('div', { className: 'dsr-project-sessions' }, props.children)
       : null)

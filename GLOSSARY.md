@@ -39,6 +39,17 @@ enabled === true && official !== true && installed !== false && availability !==
 
 数据源必须是 `pluginManager/listBundles`（只有它带 `official`/`availability`）；`pluginInventory/list` 是 Loader 条目视图，这两个字段都没有。
 
+## 置顶项目 pinned project
+
+被用户钉在「置顶项目」分区的项目。项目次序由 `localStorage['dsh.sidebar-rail.v1']` 的
+`pinnedWorkspaceIds` 保存，最近的在前。
+
+- **只影响项目分区的位置**，不动会话、不写宿主存储。宿主另有会话级置顶
+  （`pinnedSessionIds`），本插件不使用。
+- **行尾图钉是状态显示**：已置顶为**实心**图钉（填充 + business 主色），未置顶为
+  **描边**图钉，与宿主 `PinSession.tsx` 的 `pinned ? 实心 : 描边` 同一约定。
+  按钮同时带 `aria-pressed`，读屏用户不依赖图标填充也能知道当前状态。
+
 ## 当前会话 current session
 
 主视图正在显示的那个会话。宿主在 `ui-session` 与 `ui-workspace` 里都用 `retainedBy.mainView > 0` 判定，插件跟随同一判据，避免两个界面各说各话。

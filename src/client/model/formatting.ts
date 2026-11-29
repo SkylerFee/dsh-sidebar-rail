@@ -101,6 +101,23 @@ export function shouldRenderRail(
 }
 
 /**
+ * 置顶按钮该画哪个图钉。
+ *
+ * 宿主 `ui-workspace/session-actions/PinSession.tsx` 用同一对约定：
+ * `pinned ? <IconPinFillRegular /> : <IconPinOutlineRegular />` —— 实心表示
+ * **已置顶**，描边表示**未置顶**。两个形状的区别只有填充，因此用户看到的是
+ * 同一个图钉「按下去了」。
+ *
+ * 未置顶是安全默认：跨边界输入畸形时画描边只会少一次提示，画实心却会让用户
+ * 以为已经置顶、实际上没有。
+ * @param pinned - 行是否处于置顶状态。
+ * @returns `'fill'`（已置顶）或 `'outline'`（未置顶）。
+ */
+export function pinGlyph(pinned: unknown): 'fill' | 'outline' {
+  return pinned === true ? 'fill' : 'outline'
+}
+
+/**
  * 把绝对路径裁到最后两段，用于提示文案。
  * @param path - 规范目录路径。
  * @returns 缩短后的路径。
