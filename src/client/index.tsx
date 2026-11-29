@@ -1,7 +1,7 @@
 /**
  * Client 半边入口：导出 `inject` 与 `apply`，组织槽注册、locale 与样式生命周期。
  *
- * 只使用宿主公开面：`shell.overlay` 增量注册（从不替换 sidebar 单槽）。
+ * 槽注册只使用宿主公开面：`shell.overlay` 增量注册（从不替换 sidebar 单槽）。
  * 所有注册都经 `ctx.effect` 持有清理句柄，卸载顺序是「先停消费者，再释放依赖」。
  */
 import type { ReactNode } from 'react'
@@ -20,6 +20,7 @@ import { NS } from './model/constants.ts'
 import { accountClientMetadata, clientBuildVersion, withAccountExtras, accountSeatState } from './model/account.ts'
 import { resolveLocaleId } from './model/formatting.ts'
 import { REMOTE_TIMEOUT_MS } from './model/constants.ts'
+import { pickDirectoryWithDesktopFallback } from './model/directory-picker.ts'
 import { en, zh } from './locales.ts'
 import styles from './styles.css'
 import type { AccountSeatWithExtras } from './model/types.ts'
@@ -59,8 +60,10 @@ interface ClientContext {
 /**
  * 从 `ctx.slots` / `ctx.locale` 构造图标轨的注入面。
  *
- * 所有导航动作都只是宿主公开动词的薄包装；可选服务经 `ctx.get` 读取，
- * 于是宿主缺少其中一个也不会在注册期抛错。
+ * 导航动作是宿主公开动词的薄包装；可选服务经 `ctx.get` 读取，
+ * 于是宿主缺少其中一个也不会在注册期抛错。目录选择是唯一的例外：它经
+ * `pickDirectoryWithDesktopFallback` 优先走 Desktop preload 桥（私有面，见 ADR-0005），
+ * 只为让系统选择器跟随系统语言，桥缺席或失败时仍回到公开的 `pickDirectory()`。
  * @param ctx - 客户端根 Context 的最小面。
  * @returns 图标轨的注入面。
  */
@@ -84,7 +87,17 @@ function buildInjectFace(ctx: ClientContext): Record<string, unknown> {
     // 目录选择与项目登记（ticket #4）。刻意是两个不同的服务：`pickDirectory`
     // 在 `uiWorkspace` 上，而 `create` 是独立 `workspaces` 服务上的命令。
     // 这里用 `ctx.get` 而不是解构，避免宿主缺少其中一个时在注册期抛错。
-    pickDirectory: () => ctx.uiWorkspace.pickDirectory(),
+    //
+    // Desktop 下优先 preload 桥（ADR-0005）：公开 `pickDirectory()` 在 macOS 是
+    // osascript 的 NSOpenPanel，整窗英文；preload 桥走 Electron 的
+    // `dialog.showOpenDialog`，跟随系统语言。桥是私有面，因此探测与失败回退
+    // 收敛在 model 的纯函数里，公开 API 永远是兜底，功能不依赖桥的存在。
+    // 全局面只声明桥本身（可选字段与 typeof globalThis 没有公共属性，
+    // 直接传会被 TS2559 拦下）；其余全局键不在此结构里出现，也不该被读到。
+    pickDirectory: () => pickDirectoryWithDesktopFallback(
+      globalThis as { __DSH_DIRECTORY_PICKER__?: unknown },
+      () => ctx.uiWorkspace.pickDirectory(),
+    ),
     createWorkspace: (path: string) => {
       const workspaces = ctx.get('workspaces')
       if (workspaces === null || typeof workspaces !== 'object' || typeof (workspaces as { create?: unknown }).create !== 'function') {

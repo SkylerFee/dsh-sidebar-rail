@@ -321,7 +321,8 @@ export function groupPluginsByState(rows: readonly PluginRow[] | null | undefine
  * 把目录选择器的三种结局收敛成调用方唯一需要处理的形状。
  *
  * 宿主的 `pickDirectory` 有三条出路：给出路径、用户取消时返回 null、
- * 后端不具备 native 能力时抛错（browse 后端即如此，见 ADR-0005）。调用方不该关心
+ * 后端不具备 native 能力时抛错（browse 后端即如此，见 ADR-0005）。Desktop preload
+ * 桥（`directory-picker.ts` 的优先通道）的契约相同，因此这里不需要区分通道。调用方不该关心
  * 自己拿到的是哪一种，所以这里统一成：`picked` 带路径、`cancelled` 是静默分支、
  * `failed` 带一句人能照做的提示。
  *

@@ -169,7 +169,7 @@ Preferences live in the current client's `localStorage['dsh.sidebar-rail.v1']` a
 | A session is not in the first 10 | Scroll to the end of its list and click Show more; also check the blank, archived and subagent filtering rules |
 | Tasks keep loading, or no clock appears | Close and reopen the flyout, and use the host task panel if needed |
 | Add project fails | Use the host add path from the hint; cancelling a picker never counts as a successful registration |
-| The Add project dialog is in English | Known defect outside this plugin: the host hard-codes the title (`Select Workspace Directory`) and `NSOpenPanel.message` is not localized by the system. Picking a directory still registers the project |
+| The Add project dialog is in English | On Desktop it should follow the system language (the plugin prefers the preload bridge). English means it fell back to the public `uiWorkspace.pickDirectory()`: the host's `NSOpenPanel` via `osascript`, whose title is hard-coded (`Select Workspace Directory`) and `NSOpenPanel.message` is not localized. That fallback is a host-side gap; picking a directory still registers the project. Expanding the host sidebar and using the host's own Add button gives the localized dialog |
 | Balance or avatar missing | Rely on the host account page; never attach account credentials or balance screenshots to a report |
 | The plugin breaks navigation | Expand the native sidebar, open plugin management and disable it, keeping the host version, plugin version and reproduction steps |
 
