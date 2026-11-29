@@ -134,7 +134,7 @@ dsh plugin --profile desktop add @skylerfee/dsh-sidebar-rail
 | 看不到最近的某个会话 | 点列表末尾的「显示更多」；归档与子代理会话不会进入列表，空白会话只在它是当前会话时出现 |
 | 任务或插件加载失败 | 请求超过 5s 会进入失败态并可重试。任务列表由工作区与任务浮层共用；取数未完成时在两浮层间切换，现在会重新发起请求，不再卡在加载中 |
 | 账号没有头像或余额 | 无头像时使用占位图标；余额不可用时显示提示。账号数据在组件挂载时读取，不保证实时刷新，完整信息以宿主账号页为准 |
-| 「添加项目」弹出英文对话框 | **已知缺陷，超出本插件能力范围**。系统选择器由宿主用 `NSOpenPanel` 调起，标题是宿主硬编码的英文 `Select Workspace Directory`（`directory-picker-native`），而 AppKit 不会本地化这个自定义字段——所以标题保持英文、按钮却跟随系统语言。插件无法覆盖：纯 Client 模块没有 Node 权限，无法自己调起选择器。选定目录后仍可正常登记项目 |
+| 「添加项目」弹出英文对话框 | Desktop 下插件已优先走 preload 桥（Electron `dialog.showOpenDialog`），选择器跟随系统语言。仍出现英文说明桥缺席或失败、回退到了公开 `uiWorkspace.pickDirectory()`——那是宿主用 `osascript` 调起的 `NSOpenPanel`，标题硬编码 `Select Workspace Directory`（`directory-picker-native`），`NSOpenPanel.message` 不参与本地化，osascript 进程也没有宿主的本地化 Info.plist。这条回退路径是宿主侧本地化缺口，插件无法修宿主；选定目录后仍可正常登记项目 |
 | 图标轨展开时覆盖页面左侧 | 它是浮在正文上的临时层，不占宿主栅格宽度；默认隐藏用于保留会话页「对话」标签的入口，可移开指针让轨收起 |
 | 出现 `Sidebar rail unavailable` 或启动导入错误 | 保留界面错误与宿主诊断日志，通过原生侧栏进入插件管理停用，并在本仓库反馈宿主版本、插件版本和复现步骤；不要附凭据或会话正文 |
 

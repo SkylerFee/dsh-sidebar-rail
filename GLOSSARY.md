@@ -109,11 +109,11 @@ enabled === true && official !== true && installed !== false && availability !==
 
 ## 添加项目 add-project action
 
-「项目」分区标题行右侧的按钮。点击后调用宿主公开的 `pickDirectory()` 弹出系统目录选择器，选定后经 `workspaces.create({ path })` 登记为项目。
+「项目」分区标题行右侧的按钮。点击后弹出系统目录选择器，选定后经 `workspaces.create({ path })` 登记为项目。选择器通道由 `model/directory-picker.ts` 决策：Desktop 下优先 preload 桥 `__DSH_DIRECTORY_PICKER__.pick()`，桥缺席或失败时回退宿主公开的 `uiWorkspace.pickDirectory()`（ADR-0005 第 5 条）。
 
 **只登记，不跳转、不建会话**——与宿主原生添加工作区的行为对齐。
 
-**已知缺陷：选择器标题是英文。** 底层是宿主用 `osascript` 调起的 `NSOpenPanel`，标题取自宿主硬编码的字符串 `Select Workspace Directory`（`@deepseek-ai/dsh-host-directory-picker-native`）。`NSOpenPanel.message` 是自定义字段，AppKit 不做本地化，所以标题恒为英文、而面板按钮跟随系统语言。插件**无法绕过**：纯 Client 模块没有 Node 权限，不能自己 `spawn` 一个选择器。这是宿主侧的本地化缺口，不是本插件的待办。
+**选择器语言取决于通道。** 公开 `pickDirectory()` 在 macOS 上是宿主用 `osascript` 调起的 `NSOpenPanel`，标题取自硬编码的 `Select Workspace Directory`（`@deepseek-ai/dsh-host-directory-picker-native`），`NSOpenPanel.message` 不参与本地化，osascript 进程也没有宿主 app 的本地化 Info.plist，所以整窗英文。Desktop preload 桥走 Electron 的 `dialog.showOpenDialog`，无自定义文案，整窗跟随系统语言。自 2026-11-29 起插件在 Desktop 优先走桥，因此选择器跟随系统语言；只有在桥缺席/失败回退到公开 API 时（非 Desktop、或宿主移除了桥）才仍是英文，那是宿主侧的本地化缺口，插件无法修宿主。
 
 ## 任务分区 task sections
 
