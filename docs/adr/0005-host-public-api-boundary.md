@@ -17,7 +17,8 @@
 | 任务按状态分区 | `remote.schedule.catalog()` 返回全部状态（内部 `entries()` 只 map+sort，不按状态过滤） | 可用 |
 | 插件分区 | `pluginManager/listBundles` 每项带 `enabled` / `installed` | 可用 |
 | **定位到单条任务详情** | ❌ 选中任务存在 `TaskManagerPage` 内部的 `useState(selectedId)`；`selectPanel` 只能开面板不能传参；`openRightbar(track, fullscreen)` 不能指定 tab；`openTaskDetail` 只在 ui-schedule 内部组件间流转 | **不可用** |
-| **打开设置面板** | ❌ 见 0.3.1 的结论：`settings.launcher` 是 single 槽且被宿主账号插件独占 | **不可用** |
+| **隐藏 Web 折叠轨、改为插件接管** | ❌ 2026-12-01 查证（见下方「Web 折叠轨接管」小节）：折叠列宽是宿主 TS 硬编码常量（`SIDEBAR_COLLAPSED = 56`）并以内联样式写 frame，改它即硬约束 3；伪造平台属性炸 shortcuts；强行压列砍断宿主动画状态机、藏掉设置面板（折叠列的 fixed 后代）、污染自身列宽探测 | **不可用**（干净解法是宿主一行式 PR；插件可独立交付的上限是共存模式） |
+| **打开设置面板** | ❌ 2026-12-01 重新查证（结论不变，但排除链更完整）：设置面板的 `open` 是 `ui-settings-general` 闭包里的私有 shell store（`shell-store.ts` 的 `createSettingsShellStore`，`whenAccess` 内创建后只挂进 `sidebar.settings` 槽注册，无公开句柄、无 Remote 端点、无 preload 桥）。逐条排除：`layout.selectPanel` 只有 `plugins`/`schedules` 两个中央面板 id，设置是 sidebar modal 不是中央面板；`settings.launcher`/`settings.notice` 的 owner props 虽带 `openSettings` 但两槽均被账号插件独占（0.3.1 的教训），抢槽即顶掉宿主账号菜单；`pluginNavigation` 只有 `openList`/`openBundle`（插件管理中央面板）；shortcuts 命令 `settings.open`（⌘, 与菜单栏「设置…」的终点）注册方是 `ui-settings-general` 自己，而 `Shortcuts` 公开面只有 `register`/`registerFixed`/`edit`/`recording`/`closeWindow`/catalog，**没有 `invoke`/`dispatch`**，插件不能触发已注册命令；Desktop 下合成 `KeyboardEvent` 无效（`dom.ts` 的 `if (native) return`，可配置快捷键只信 Electron 主进程通道）；伪造 `{kind:'menu'}` 输入需要主进程 `webContents.send`；preload 桥清单里没有任何 settings 桥（对照 `__DSH_DIRECTORY_PICKER__` 的存在即知）；`remote.settings.openSettingsDocument` 打开的是设置文档不是面板。与 pickDirectory 的本质差异：那次是「公开通道体验差、私有桥更好」的通道选择问题，这次是**唯一通道本身不在公开面**。真要实现需改宿主：仿 `pluginNavigation` 先例，`ui-settings-general` 把 shell store 以 `settingsNavigation` 服务 provide 出来（`open(sectionId?)`），插件一行 `ctx.get('settingsNavigation')?.open()` 即可，含定位到指定分区 | **不可用** |
 
 ## 决定
 
@@ -41,6 +42,31 @@ Desktop 用 Web profile、Host 绑 `127.0.0.1`，darwin 上应解析为 `native`
 
 对插件的含义：`uiWorkspace.pickDirectory()` 在 Desktop 上可用，但**界面是英文**——
 见下节。
+
+### Web 折叠轨接管（2026-12-01 调研）：插件侧无干净路径
+
+「Web 端隐藏宿主 56px 折叠轨、由本插件接管」逐条排除后的结论。
+
+**为什么 Web 有宿主轨而 Desktop 没有**：`AppFrame` 的 `collapsedWidth = drawer || darwin || windowsTitlebar ? 0 : SIDEBAR_COLLAPSED`。`SIDEBAR_COLLAPSED = 56` 是 `ui-layout/src/client/columns.ts` 的 **TS 硬编码常量**（非 CSS 变量、非 config、不在 theme token），计算结果以内联样式 `gridTemplateColumns` 写在 frame 元素上，resize / 折叠动画 / drawer 切换时宿主重算重写。Web 端 `data-platform` 从不被设置（仅 Electron preload 的 `markDocumentPlatform` 写入），所以 Web 折叠列恒为 56px，宿主在里面画着完整轨（展开钮 / 新建会话 / 面板行 / 工作区树 / 设置齿轮，`SidebarRoot.tsx:299-444`）。
+
+**逐条排除**：
+
+| 路径 | 障碍 |
+| --- | --- |
+| 改列宽 | 常量硬编码 + 内联样式 + 宿主持续重写。`!important` 对抗即硬约束 3 否决；且宿主每次重算赢先手，resize 流会肉眼闪烁（一帧 56 一帧 0） |
+| 伪造 `html[data-platform='darwin']` | 看似最优（宿主自己归零），但 `shortcuts/dom.ts` 的 `detectEnvironment` 读同一属性判 `runtime: 'desktop'`，`ShortcutsService` 构造随即要求 `dshDesktop.keyboard` 桥（Web 没有）→ `throw 'Desktop keyboard bridge unavailable'`，全部快捷键瘫痪；另牵动 `web/src/base.css` 30+ 条 darwin 规则与设置面板 css、文件菜单文案 |
+| 藏内容不改列宽 | 留 56px 空白带；再压列宽回到对抗覆写 |
+| layout store | `setSidebar`/`toggleSidebar` 只管展开宽度与折叠开关，折叠列宽不在 store，无公开动作 |
+
+**强行压列的三重反噬**（即便愿意违反硬约束 3）：
+
+1. **动画状态机被砍断**：宿主折叠过渡是 grid track 宽度的 transition，靠 `transitionend` 清 `data-animating`；中途覆写列宽使 transition 不触发或提前结束，`SidebarRoot` 的 150ms settle 定时器与 `.fading`/`.railIn` 两段动画全部建立在「列宽最终是 56」的预期上。
+2. **设置面板是折叠列的 fixed 后代**（`ui-settings` 全屏面板 DOM 上住在列内，宿主源码注释明说）：列压 0 加 `overflow:hidden` 即藏掉 ⌘, 面板；不加则 56px 轨内容溢出可见——要两全还得给设置面板写专门豁免，覆写链从一条变三条。
+3. **插件自身判据被污染**：`useHostSidebarWidth` 探测 frame computed 列宽，覆写后读到的是自己写的 0——判据从「探测宿主真实状态」退化为「自己骗自己」，宿主真改折叠行为时插件已无法感知。
+
+**能力缺口**（假设轨真藏掉）：宿主 Web 轨上的设置齿轮没有插件对应物（见查证表「打开设置面板」行），折叠态用户失去设置直达；`sidebar.footer.action` 槽的宿主其他插件动作也无枚举。插件 `shouldRenderRail` 的列宽判据设计有一条红利：宿主真把折叠列归零后插件轨自动出现，判据代码一行不用改。
+
+**结论**：期望的「隐藏宿主轨 + 插件接管」需要宿主一行式 PR——`collapsedWidth` 加公开开关（html 属性或 layout 偏好，`data-windows-titlebar` 同款机制），宿主定义宿主文档化，插件设置它属于使用公开机制；插件可独立交付的上限是**共存模式**（放宽 `hostCollapsedColumnIsEmpty` 判据为「宿主无轨或用户开启共存」，宿主轨保留、插件浮层增强）；硬覆写永不推荐，且本仓库 `check-source.mjs` 的 `!important` 否决会先拦住自己。
 
 ### 目录选择器通道（2026-11-29 修订）：私有桥优先，公开 API 兜底
 

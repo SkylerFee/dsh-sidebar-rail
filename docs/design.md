@@ -25,7 +25,7 @@
 | Web 展开态 | 完整原生侧栏 | 不渲染 |
 | Windows Desktop | 已在 Windows 11 真机验证 | 渲染（与 macOS 同一路径；顶部留白取 `--dsh-windows-titlebar-height`） |
 | Linux Desktop | 宿主保留 56px 折叠轨 | 不渲染（列宽探测自动让位） |
-| Web（任意系统） | 宿主自带折叠轨 | 不渲染 |
+| Web（任意系统） | 宿主自带折叠轨 | 不渲染。2026-12-01 调研确认「隐藏宿主轨、插件接管」在插件侧无干净路径（宿主把折叠列宽硬编码为 TS 常量 `SIDEBAR_COLLAPSED = 56` 并以内联样式写入 frame，改它即违反硬约束 3；伪造 `data-platform='darwin'` 会炸掉 shortcuts 服务的 desktop 桥检查）。干净解法是宿主一行式 PR（`collapsedWidth` 加公开开关，`data-windows-titlebar` 同款 html 属性机制）；插件可独立交付的上限是「共存模式」。详见 [ADR-0005](adr/0005-host-public-api-boundary.md) 查证表 |
 
 判据是 `document.documentElement.dataset.platform === 'darwin'`、宿主 frame 带 `data-sidebar-collapsed` 且视口宽度 ≥ 768px，任一不成立就 `return null`。插件**没有设置块**：唯一的设置项（可调最近会话条数）在 0.4.0 被分页取代，`plugins.bundle.config` 的注册与 `RailSettings` 组件一并删除。
 
@@ -214,7 +214,7 @@ transform: translateX(-100%);
 | 自绘展开态列（品牌行 / 新会话 / 面板行 / 分组列表 / 设置入口） | 删除。展开态完全交给宿主原生侧栏 |
 | native 模式（`nativeExpanded` 开关、声明并渲染 `sidebar` 子槽、停用 `ui-sidebar`） | 删除。`docs/native-mode.md` 一并移除，不得再描述为可选能力 |
 | 插件自己的折叠状态持久化（store 里的 `collapsed`、挂载时 `toggleSidebar()` 校正） | 删除。折叠状态归宿主 |
-| `openSettings` 命令探测 | 删除。账号 / 更多浮层只给「展开侧栏」，把设置入口交回宿主 |
+| `openSettings` 命令探测 | 删除。账号 / 更多浮层只给「展开侧栏」，把设置入口交回宿主。2026-12-01 源码级复查确认这一删除不可逆：设置面板的 shell store 是宿主闭包私有（无公开 API / Remote 端点 / preload 桥，shortcuts 亦无 `invoke`），插件侧不存在拉起通道，完整排除链见 [ADR-0005](adr/0005-host-public-api-boundary.md) 查证表 |
 | `workspaceSessions` 辅助函数 | 删除。会话归属改用 `WorkspaceView.sessionIds` 反查 |
 | 可调的最近会话条数（`recentCount`）、浮层底部步进器、插件详情页设置块 | 删除（0.4.0）。改为分页：`PAGE_SIZE = 10` + 「显示更多」，注意力行自动突破水位；`RailSettings` 组件与 `plugins.bundle.config` 注册一并移除 |
 

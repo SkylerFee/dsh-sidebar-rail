@@ -21,6 +21,10 @@
 
 **折叠状态归宿主**：插件只读，不持久化、不在挂载时纠正。本仓库里说「折叠态」时，指的是宿主的状态，不是插件自己的开关。
 
+## Web 折叠轨 web collapsed rail
+
+Web 端宿主折叠时保留 56px 折叠轨（与 Desktop 归零不同），插件因此不渲染、避免双轨。2026-12-01 调研「隐藏宿主轨改为插件接管」的结论：插件侧无干净路径——折叠列宽是宿主硬编码常量（`SIDEBAR_COLLAPSED = 56`，TS 常量、非 CSS 变量、非 config），以内联样式写在 frame 上，resize 与动画时宿主重算重写；覆写它违反硬约束 3，伪造 `data-platform='darwin'` 会触发 shortcuts 服务在 Web 下的 desktop 桥缺失异常（`Desktop keyboard bridge unavailable`）并连带 30+ 条 darwin 样式分支。即便强行压列：宿主折叠动画状态机依赖 `transitionend`（会被砍断）、设置面板是折叠列的 fixed 后代（藏列即藏面板，需专门豁免）、插件自己的列宽探测会读到覆写后的假值。可行顺序：宿主一行式 PR（公开开关）＞插件共存模式（宿主轨保留）＞硬覆写（永不推荐）。
+
 ## 浮层座位 overlay seat
 
 `shell.overlay` 槽——ui-layout 声明的 frame 级 `list` 槽，宿主用来放全局浮动表面（toast、菜单、本插件的轨）。条目自带 `id`、`order`，彼此并列而非替换。
@@ -128,6 +132,10 @@ enabled === true && official !== true && installed !== false && availability !==
 数据源是 `remote.schedule.catalog()`——它返回**全部状态**的任务（`entries()` 不做状态过滤）。某类为空时保留标题并显示空态文案。
 
 默认只展开「进行中」。点击任务条目打开定时任务面板，**无法定位到具体那一条**：宿主把选中任务存在 `TaskManagerPage` 内部的 `useState` 里，没有公开 API 可从外部设置。
+
+## 设置入口 settings path
+
+账号 / 更多浮层只给「展开侧栏」，设置面板由宿主展开后的左下角齿轮打开，插件**无法代为拉起**（ADR-0005 查证表「打开设置面板」行）。2026-12-01 源码级重查的结论：设置的 `open` 状态是 `ui-settings-general` 闭包私有的 shell store——无公开动词、无 Remote 端点、无 preload 桥；`settings.launcher`/`settings.notice` 的 owner props 虽带 `openSettings`，但两槽被宿主账号插件独占；shortcuts 命令 `settings.open` 没有对外 `invoke`；Desktop 合成按键事件也会被 `native` 通道短路。与目录选择器不同（那次是公开通道体验差、私有桥更好，ADR-0005 第 5 条），这里是**唯一通道不在公开面**，插件侧无解，只能由宿主以 `settingsNavigation` 之类的服务把 shell store 提供出来。设置入口在浮层里的路径文案见 `account.settingsPath` 字典键。
 
 ## 定时任务标记 scheduled-task mark
 
