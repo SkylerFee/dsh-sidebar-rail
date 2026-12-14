@@ -39,6 +39,8 @@ Captured on macOS Desktop `0.2.2-rc.1` on 2026-11-11, using Catppuccin Latte (li
 
 Recorded Desktop checks used macOS 27.2 and Windows 11, both on Desktop `0.2.2-rc.1`. See `peerDependencies` in [package.json](package.json) for other compatible host versions. Version 1.0.0 is a full rewrite that ships the TypeScript source, the host-native flyout model, paged session lists and the scheduled-task mark together, and adds Windows Desktop support. Version 1.1.0 matches the host in the project lists: subagent sessions are hidden, session rows carry the host status mark, and each project row shows the most attention-worthy state of its sessions. Version 1.1.1 makes the Add project directory chooser follow the system language on Desktop. The published package ships prebuilt `lib/` entries, so installing it needs no compiler. Source development and checks require Node.js ≥ 22.19.0 plus `npm ci` and a build step (see [Development](#development)).
 
+DSH `0.3.0-rc.1` passes the version gate, a review of the client interfaces, and the full build check against React 19 and the 0.3.0-rc.1 types (typecheck, source constraints, unit tests and artifact checks all pass); its Desktop interactions have not yet been validated on a real device. Peer dependencies declare only minimum versions, so passing the version check does not guarantee compatibility with future APIs. DSH includes prereleases in its version check; npm's default prerelease matching differs and may report peer warnings or resolution conflicts.
+
 <a id="install"></a>
 ## Install and manage
 
