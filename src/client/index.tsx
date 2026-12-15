@@ -21,6 +21,7 @@ import { accountClientMetadata, clientBuildVersion, withAccountExtras, accountSe
 import { resolveLocaleId } from './model/formatting.ts'
 import { REMOTE_TIMEOUT_MS } from './model/constants.ts'
 import { pickDirectoryWithDesktopFallback } from './model/directory-picker.ts'
+import { listPluginBundles } from './model/remote.ts'
 import { en, zh } from './locales.ts'
 import styles from './styles.css'
 import type { AccountSeatWithExtras } from './model/types.ts'
@@ -116,12 +117,10 @@ function buildInjectFace(ctx: ClientContext): Record<string, unknown> {
     // 图标轨列出人安装并启用的东西，因此读 bundle 列表而不是 Loader inventory：
     // 只有 bundle 带 `official`，那正是分开宿主自带插件与用户插件的字段
     // （inventory 只暴露 moduleName/enabled）。
-    pluginInventory: async (): Promise<unknown> => {
-      const manager = ctx.get('remote.pluginManager')
-      if (manager === null || typeof manager !== 'object') return null
-      const listBundles = (manager as { listBundles?: unknown }).listBundles
-      return typeof listBundles === 'function' ? (listBundles as () => Promise<unknown>).call(manager) : null
-    },
+    // 必须显式传 1 个参数：DSH 0.3 起的 Remote 客户端对可选参数同样按参数个数
+    // 校验，listBundles() 零参会抛 expected 1 argument(s), got 0（见 model 的
+    // listPluginBundles）。
+    pluginInventory: async (): Promise<unknown> => listPluginBundles(ctx.get('remote.pluginManager')),
     // 账号座位显示宿主自己的头像，因此读宿主侧栏读的那份资料。失败退化成中性兜底字符。
     // 两次调用，因为它们的失败方式不同：`getState` 不接受身份、只回答登录问题，
     // 于是缺失的构建版本绝不会让我们失去「未登录」渲染。只有已登录账号才会走到
