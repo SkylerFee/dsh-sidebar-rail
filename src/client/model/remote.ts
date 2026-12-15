@@ -318,6 +318,25 @@ export function groupPluginsByState(rows: readonly PluginRow[] | null | undefine
 }
 
 /**
+ * 调宿主 pluginManager.listBundles 读 bundle 列表。
+ *
+ * DSH 0.3 起的 Remote 客户端按参数个数严格校验：listBundles(options?) 的
+ * options 虽是可选的，期望参数个数仍是 1；以 0 个实参调用会同步抛
+ * `client api: pluginManager/listBundles expected 1 argument(s), got 0`，
+ * 「插件」浮层随之落入失败态。因此这里显式传一个 undefined 占位（Remote
+ * 编码时跳过 undefined，与不传等价）。服务或方法缺席时返回 null，由调用方
+ * 归为失败态。
+ * @param manager - ctx.get('remote.pluginManager') 的返回值。
+ * @returns listBundles 的 Promise；服务不可用时为 null。
+ */
+export function listPluginBundles(manager: unknown): Promise<unknown> | null {
+  if (manager === null || typeof manager !== 'object') return null
+  const listBundles = (manager as { listBundles?: unknown }).listBundles
+  if (typeof listBundles !== 'function') return null
+  return (listBundles as (options: unknown) => Promise<unknown>).call(manager, undefined)
+}
+
+/**
  * 把目录选择器的三种结局收敛成调用方唯一需要处理的形状。
  *
  * 宿主的 `pickDirectory` 有三条出路：给出路径、用户取消时返回 null、

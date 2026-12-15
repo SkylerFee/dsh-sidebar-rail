@@ -43,6 +43,7 @@ import {
   groupTasksByStatus,
   normalizePlugins,
   normalizeTasks,
+  listPluginBundles,
   pickedDirectory,
   remoteOutcome,
   taskNextRun,
@@ -1204,3 +1205,40 @@ test('selectorHook: falls back to a constant reader when the hook is missing', (
   const real = selectorHook<{ ids: string[] }>((select) => select({ ids: ['x'] }), { ids: [] })
   assert.deepEqual(real((state) => state.ids), ['x'])
 })
+
+test('listPluginBundles: passes exactly one argument (DSH 0.3 remote arity check)', async () => {
+  // DSH 0.3 的 Remote 客户端对可选参数也按个数严格校验：listBundles() 零参调用会抛
+  // client api: pluginManager/listBundles expected 1 argument(s), got 0。
+  const seen: unknown[][] = []
+  const manager = {
+    listBundles(...args: unknown[]) {
+      seen.push(args)
+      return Promise.resolve([{ name: 'alpha' }])
+    },
+  }
+  const result = await listPluginBundles(manager)
+  assert.deepEqual(result, [{ name: 'alpha' }])
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0]?.length, 1)
+  assert.equal(seen[0]?.[0], undefined)
+})
+
+test('listPluginBundles: preserves this and returns null when the service is absent', async () => {
+  const manager = {
+    marker: 42,
+    listBundles(this: { marker: number }) { return Promise.resolve(this.marker) },
+  }
+  assert.equal(await listPluginBundles(manager), 42)
+  assert.equal(listPluginBundles(undefined), null)
+  assert.equal(listPluginBundles(null), null)
+  assert.equal(listPluginBundles({}), null)
+  assert.equal(listPluginBundles({ listBundles: 1 }), null)
+})
+
+test('listPluginBundles: a rejected remote call stays rejected for the caller to classify', async () => {
+  await assert.rejects(
+    Promise.resolve(listPluginBundles({ listBundles: () => Promise.reject(new Error('boom')) })),
+    /boom/,
+  )
+})
+
