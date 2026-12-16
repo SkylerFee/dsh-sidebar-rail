@@ -13,13 +13,9 @@
 
 2026-11-11 在 macOS Desktop `0.2.2-rc.1` 上拍摄，分别使用 Catppuccin Latte（浅色）与 Frappé（深色）。每张预览拼接工作区和插件两幅真实截图；业务名称已模糊，原会话正文已遮蔽。完整功能、分页、任务与账号等截图见[使用指南](docs/usage.zh.md)。
 
-<table>
-  <tr><th>浅色预览 · Latte</th><th>深色预览 · Frappé</th></tr>
-  <tr>
-    <td valign="top"><a href="docs/images/preview-light.png"><img src="docs/images/preview-light.png" alt="浅色整体预览：完整图标轨、置顶项目、项目与最近会话，以及插件分组和打开面板入口" width="360"></a></td>
-    <td valign="top"><a href="docs/images/preview-dark.png"><img src="docs/images/preview-dark.png" alt="深色整体预览：工作区和插件浮层；更详细的项目展开、分页及其他入口见使用指南" width="360"></a></td>
-  </tr>
-</table>
+| 浅色预览 · Latte | 深色预览 · Frappé |
+| --- | --- |
+| [![浅色整体预览：完整图标轨、置顶项目、项目与最近会话，以及插件分组和打开面板入口](docs/images/preview-light.png)](docs/images/preview-light.png) | [![深色整体预览：工作区和插件浮层；更详细的项目展开、分页及其他入口见使用指南](docs/images/preview-dark.png)](docs/images/preview-dark.png) |
 
 ## 导航
 

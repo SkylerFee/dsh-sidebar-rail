@@ -13,13 +13,9 @@ The rail starts hidden. Focus the DSH window and collapse the host sidebar, then
 
 Captured on macOS Desktop `0.2.2-rc.1` on 2026-11-11, using Catppuccin Latte (light) and Frappé (dark). Each preview combines real workspace and plugin captures; business names are blurred and unrelated conversation content is masked. See the [usage guide](docs/usage.md) for full feature screenshots, pagination, tasks and account details.
 
-<table>
-  <tr><th>Light preview · Latte</th><th>Dark preview · Frappé</th></tr>
-  <tr>
-    <td valign="top"><a href="docs/images/preview-light.png"><img src="docs/images/preview-light.png" alt="Light overview: complete icon rail, pinned projects, projects, recent sessions, plugin groups and Open panel" width="360"></a></td>
-    <td valign="top"><a href="docs/images/preview-dark.png"><img src="docs/images/preview-dark.png" alt="Dark overview: workspace and plugin flyouts; expanded projects, pagination and other entries are documented in the usage guide" width="360"></a></td>
-  </tr>
-</table>
+| Light preview · Latte | Dark preview · Frappé |
+| --- | --- |
+| [![Light overview: complete icon rail, pinned projects, projects, recent sessions, plugin groups and Open panel](docs/images/preview-light.png)](docs/images/preview-light.png) | [![Dark overview: workspace and plugin flyouts; expanded projects, pagination and other entries are documented in the usage guide](docs/images/preview-dark.png)](docs/images/preview-dark.png) |
 
 ## Navigation
 
