@@ -102,6 +102,7 @@ See the [usage guide](docs/usage.md) for detailed operations, state descriptions
 | Recent sessions | Listed at the foot of the workspace flyout, newest first, excluding archived and subagent sessions; of blank sessions only the current one is listed. Open an existing session and see its relative time and host-provided status mark. A trailing clock glyph marks a session that has an active scheduled task (shown only while that row has no status mark of its own) |
 | Scheduled tasks | Three sections — running, paused, ended; only running opens by default. Choose a row or Open panel to enter the task panel |
 | My plugins | Two sections — enabled, and installed but switched off; host bundles are excluded and no switch is offered. Choose a row to enter the plugin manager |
+| MCP servers | The custom MCP servers of the host's Plugins → Connectors page (enabled / failed to start / disabled), each with a switch; enabling a local command (stdio) asks first; an absent service or a failed read shows a failure state and an Open panel entry |
 | More | Open other host panels or expand the native sidebar |
 | Account and settings | See the host avatar and available balances, bonuses, View usage and Top up links; signed-out accounts get a hint; the flyout also names the path to the host Settings panel (expand the sidebar, then Settings at its foot); sign-in, sign-out and payment remain in the host or destination page |
 

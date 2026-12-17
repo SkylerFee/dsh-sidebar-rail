@@ -632,3 +632,49 @@ export class Boundary extends Component<BoundaryProps, BoundaryState> {
         : h('div', { style: { fontSize: '10px', opacity: 0.8 } }, this.state.message))
   }
 }
+
+/**
+ * MCP 服务器图标（插头样式，非宿主资产，自绘以保持零运行时依赖）。
+ * @param props.size - 图标尺寸，默认 20。
+ * @returns svg 元素。
+ */
+export function IconMcp(props: { readonly size?: number | undefined }): ReactNode {
+  return h(Icon, props,
+    h('path', { d: 'M9 3v4M15 3v4' }),
+    h('path', { d: 'M7 7h10v3a5 5 0 0 1-10 0z' }),
+    h('path', { d: 'M12 15v3' }),
+    h('path', { d: 'M9 21h6' }))
+}
+
+/** 一个开关的入参。 */
+export interface ToggleProps {
+  /** 是否打开。 */
+  readonly checked: boolean
+  /** 无障碍标签。 */
+  readonly label: string
+  /** 正在提交时禁用。 */
+  readonly disabled?: boolean | undefined
+  /** 切换回调（收到目标值）。 */
+  readonly onChange: (next: boolean) => void
+}
+
+/**
+ * 一个无障碍的开关按钮（role=switch）。
+ *
+ * 不用 `<input type=checkbox>`：浮层里所有控件都是按钮，宿主主题的开关
+ * （ui-primitives 的 Switch）也是同一语义。自绘保持零依赖。
+ * @param props - 状态、标签与回调。
+ * @returns 按钮元素。
+ */
+export function Switch(props: ToggleProps): ReactNode {
+  return h('button', {
+    type: 'button',
+    role: 'switch',
+    className: 'dsr-switch',
+    'aria-checked': props.checked === true,
+    'aria-label': props.label,
+    'data-checked': props.checked === true ? 'true' : undefined,
+    disabled: props.disabled === true,
+    onClick: () => { if (props.disabled !== true) props.onChange(!props.checked) },
+  }, h('span', { className: 'dsr-switch-thumb' }))
+}

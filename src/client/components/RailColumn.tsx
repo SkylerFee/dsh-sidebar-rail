@@ -15,6 +15,7 @@ import { useFlyout } from '../hooks/use-flyout.ts'
 import type { FlyoutKind } from '../hooks/use-flyout.ts'
 import { readFrameTopClearance, useWindowFocused } from '../hooks/use-rail-visibility.ts'
 import { useFlyoutList } from '../hooks/use-remote-list.ts'
+import { useMcpServers } from '../hooks/use-mcp-servers.ts'
 import { makeFlyoutShell } from './flyout-shell.tsx'
 import {
   AccountFlyout,
@@ -23,6 +24,7 @@ import {
   TasksFlyout,
   WorkspaceFlyout,
 } from './flyouts.tsx'
+import { McpFlyout } from './McpFlyout.tsx'
 import { RailSurface } from './RailSurface.tsx'
 import {
   RAIL_HOTZONE_WIDTH,
@@ -102,6 +104,8 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     locale,
     scheduleCatalog,
     pluginInventory,
+    mcpWatch,
+    mcpSetEnabled,
   } = props
 
   // 标准 hooks 是读取列表状态的受许方式；各自退化成常量读取，
@@ -341,6 +345,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     normalize: normalizePlugins,
     label: 'plugins',
   })
+  const mcp = useMcpServers(open, 'mcp', { mcpWatch, mcpSetEnabled }) // MCP 服务器：connectors 推送流，只在该浮层打开时订阅
 
   /**
    * 切换一个工作区的置顶并持久化新的顺序。
@@ -590,6 +595,17 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         foldedSections,
         groups: pluginGroups,
         phase: pluginList.phase,
+        openPanel: () => openMainPanel('plugins'),
+        shell,
+      })
+    }
+    if (open === 'mcp') {
+      return h(McpFlyout, {
+        t,
+        toggleSection,
+        foldedSections,
+        state: mcp,
+        toggle: mcp.toggle,
         openPanel: () => openMainPanel('plugins'),
         shell,
       })

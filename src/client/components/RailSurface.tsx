@@ -11,6 +11,7 @@ import type { FlyoutKind } from '../hooks/use-flyout.ts'
 import { OPEN_DELAY_MS } from '../model/constants.ts'
 import {
   AccountAvatar,
+  IconMcp,
   IconMore,
   IconPlugins,
   IconTasks,
@@ -155,6 +156,11 @@ export function RailSurface(props: RailSurfaceProps): ReactNode {
         label: t('rail.plugins'),
         icon: h(IconPlugins, { size: 20 }),
         current: props.activePanelId === 'plugins',
+      }),
+      railEntry({
+        kind: 'mcp',
+        label: t('rail.mcp'),
+        icon: h(IconMcp, { size: 20 }),
       }),
       railEntry({ kind: 'more', label: t('rail.more'), icon: h(IconMore, { size: 20 }) })),
     h('div', { className: 'dsr-rail-spacer' }),

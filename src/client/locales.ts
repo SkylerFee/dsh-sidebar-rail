@@ -60,6 +60,29 @@ export const zh = {
   'account.topUp': '充值',
   'account.balanceUnavailable': '余额暂不可用',
   'account.signedOut': '未登录。登录后可查看余额与用量。',
+  'rail.mcp': 'MCP 服务',
+  'section.mcpEnabled': '已启用',
+  'section.mcpDisabled': '未启用',
+  'section.mcpFailed': '启动失败',
+  'mcp.empty': '还没有 MCP 服务',
+  'mcp.loading': '加载中…',
+  'mcp.loadFailed': '无法读取 MCP 服务列表',
+  'mcp.unavailable': '当前宿主不提供 MCP 服务管理',
+  'mcp.timeout': '加载超时，可重新打开浮层重试',
+  'mcp.toggleFailed': '开关失败：{message}',
+  'mcp.conflict': '服务列表已更新，请重试',
+  'mcp.openPanel': '打开面板',
+  'mcp.retry': '重试',
+  'mcp.enableLabel': '启用 {name}',
+  'mcp.disableLabel': '停用 {name}',
+  'mcp.on': '已启用',
+  'mcp.off': '已停用',
+  'mcp.failed': '启动失败',
+  'mcp.stdioTitle': '运行本地命令？',
+  'mcp.stdioBody': '启用后，DSH 会以你的用户权限在本机运行该 MCP 服务的命令，不经过沙箱。只启用你信任的服务。',
+  'mcp.stdioConfirm': '启用并运行',
+  'mcp.stdioCancel': '取消',
+  'mcp.settingsHint': '在插件 → 连接器页管理服务器',
 } as const
 
 /** 本插件的字典键联合。 */
@@ -117,14 +140,38 @@ export const en: Record<MessageKey, string> = {
   'account.topUp': 'Top up',
   'account.balanceUnavailable': 'Balance unavailable',
   'account.signedOut': 'Signed out. Sign in to see balance and usage.',
+  'rail.mcp': 'MCP servers',
+  'section.mcpEnabled': 'Enabled',
+  'section.mcpDisabled': 'Disabled',
+  'section.mcpFailed': 'Failed to start',
+  'mcp.empty': 'No MCP servers yet',
+  'mcp.loading': 'Loading…',
+  'mcp.loadFailed': 'Could not read MCP servers',
+  'mcp.unavailable': 'This host does not offer MCP server management',
+  'mcp.timeout': 'Loading timed out; reopen the flyout to retry',
+  'mcp.toggleFailed': 'Switch failed: {message}',
+  'mcp.conflict': 'The server list changed; try again',
+  'mcp.openPanel': 'Open panel',
+  'mcp.retry': 'Retry',
+  'mcp.enableLabel': 'Enable {name}',
+  'mcp.disableLabel': 'Disable {name}',
+  'mcp.on': 'Enabled',
+  'mcp.off': 'Disabled',
+  'mcp.failed': 'Failed to start',
+  'mcp.stdioTitle': 'Run a local command?',
+  'mcp.stdioBody': 'When enabled, DSH runs this MCP server\'s command on this machine with your user permissions, outside the sandbox. Enable only servers you trust.',
+  'mcp.stdioConfirm': 'Enable and run',
+  'mcp.stdioCancel': 'Cancel',
+  'mcp.settingsHint': 'Manage servers in Plugins → Connectors',
 }
 
 /**
  * 翻译函数。
  *
  * 宿主注入的 `t` 缺失时退化成原样返回键名，避免渲染期抛错。
+ * 宿主 Translate 支持 `{name}` 插值参数（`t(key, { name })`），这里保留同样形状。
  */
-export type Translate = (key: MessageKey) => string
+export type Translate = (key: MessageKey, params?: Record<string, unknown>) => string
 
 /** 未注入 locale 面时的翻译替身：原样返回键名。 */
 export const rawKeyTranslator: Translate = (key) => String(key)

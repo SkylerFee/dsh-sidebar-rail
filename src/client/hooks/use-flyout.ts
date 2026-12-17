@@ -21,7 +21,7 @@ import type { FlyoutAnchor, TriggerRectLike } from '../model/geometry.ts'
 import { readExpandedProjectIds, writeExpandedProjectIds } from '../preferences.ts'
 
 /** 可打开的浮层 id。 */
-export type FlyoutKind = 'workspace' | 'tasks' | 'plugins' | 'more' | 'account'
+export type FlyoutKind = 'workspace' | 'tasks' | 'plugins' | 'mcp' | 'more' | 'account'
 
 /**
  * 浮层默认锚点：拿不到按钮矩形时的兜底。

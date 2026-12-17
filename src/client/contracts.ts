@@ -48,6 +48,24 @@ export interface RailInjectFace {
   pluginInventory(): Promise<unknown>
   /** 读取账号座位（登录态、头像、余额与链接）。 */
   accountSeat(): Promise<AccountSeatWithExtras>
+  /**
+   * 订阅宿主 MCP 服务器列表（`remote.connectors.watchServers` 流）。
+   *
+   * 返回清理函数；服务缺席或形状不符时返回空清理函数（不抛错）。
+   * @param onFrame - 每收到一帧列表回调一次（原始帧，由调用方归一化）。
+   * @returns 取消订阅的函数。
+   */
+  mcpWatch(onFrame: (frame: unknown) => void): () => void
+  /**
+   * 开关一台 MCP 服务器（`remote.connectors.setServerEnabled`）。
+   *
+   * 返回 RemoteResult 帧；以 `Promise.resolve({ ok: false, ... })` 表示服务缺席。
+   * @param id - 行 id。
+   * @param enabled - 目标状态。
+   * @param revision - 做出决定时的列表 revision。
+   * @returns RemoteResult 帧。
+   */
+  mcpSetEnabled(id: string, enabled: boolean, revision: string): Promise<unknown>
   /** 宿主未注入翻译时的兜底文案。 */
   fallbackText: string
 }

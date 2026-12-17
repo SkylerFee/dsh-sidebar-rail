@@ -240,6 +240,36 @@ export type PickedDirectory =
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'failed'; readonly message: string }
 
+/**
+ * 一条 MCP 服务器行（`normalizeMcpServers` 产出）。
+ *
+ * 来源是 `dsh-client-ui-connectors` 的 `connectors/watchServers` 流：每台服务器
+ * 在 profile 组合里是一条 `@deepseek-ai/dsh-mcp-manager/server` 行。
+ * `state` 是宿主归一过的三态——`on` 已启用、`off` 已停用、`failed` 启用但没启动。
+ */
+export interface McpServerRow {
+  /** 行 id（profile patch 里的 id），开关时用它寻址。 */
+  readonly id: string
+  /** 展示名（宿主 `serverName`，缺省用行 id）。 */
+  readonly name: string
+  /** 宿主状态：`on` 已启用、`off` 已停用、`failed` 已启用但启动失败。 */
+  readonly state: 'on' | 'off' | 'failed'
+  /** `failed` 时的原因；其余状态为空串。 */
+  readonly error: string
+  /** 传输方式（宿主 `raw.transport`）：`stdio` / `streamable-http`；读不到时为空串。 */
+  readonly transport: string
+}
+
+/** `watchServers` 一帧归一化后的形状。 */
+export interface McpServersSnapshot {
+  /** profile 是否具备管理自定义服务器的能力（编辑器/插件管理器/MCP 管理器齐全）。 */
+  readonly available: boolean
+  /** 当前列表的 revision；开关必须回传最新一帧的值。 */
+  readonly revision: string
+  /** 服务器行，保持宿主顺序。 */
+  readonly servers: readonly McpServerRow[]
+}
+
 /** 远程答案的三态分类：就绪、结构化失败、服务缺失。 */
 export type RemoteOutcome =
   | { readonly kind: 'ready'; readonly value: unknown; readonly error: undefined }

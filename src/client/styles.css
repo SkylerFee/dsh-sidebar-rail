@@ -326,3 +326,31 @@
   color:var(--dsw-alias-label-secondary); }
 
 .dsr-fallback { padding:12px; font-size:13px; line-height:18px; color:var(--dsw-alias-label-tertiary); }
+
+/* MCP 服务器行：与普通行同度量；右侧是开关按钮。 */
+.dsr-mcp-row { display:flex; align-items:center; gap:var(--dsh-sidebar-label-gap); box-sizing:border-box;
+  min-height:32px; padding:0 8px; padding-inline-start:calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset));
+  border-inline:var(--dsh-sidebar-paint-inset) solid transparent; border-radius:var(--dsw-radius-md); }
+.dsr-mcp-row:hover { background:var(--dsw-alias-interactive-bg-hover); }
+.dsr-mcp-row[data-mcp-state='failed'] .dsr-row-meta { color:var(--dsw-alias-state-warn-primary); }
+
+/* 开关：36×20 胶囊 + 14px 滑块；打开时底色用宿主品牌主色。 */
+.dsr-switch { display:inline-flex; align-items:center; flex:none; width:32px; height:18px; padding:2px;
+  box-sizing:border-box; border:none; border-radius:999px; background:var(--dsw-alias-border-l3);
+  cursor:pointer; transition:background-color .15s ease; }
+.dsr-switch[data-checked='true'] { background:var(--dsw-alias-brand-primary); }
+.dsr-switch:disabled { opacity:.5; cursor:default; }
+.dsr-switch-thumb { display:block; width:14px; height:14px; border-radius:50%;
+  background:var(--dsw-alias-label-primary); transform:translateX(0); transition:transform .15s ease; }
+.dsr-switch[data-checked='true'] .dsr-switch-thumb { transform:translateX(14px);
+  background:var(--dsw-specific-sidebar-fill); }
+.dsr-switch:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
+@media (prefers-reduced-motion: reduce) { .dsr-switch, .dsr-switch-thumb { transition:none; } }
+
+/* stdio 服务器的风险确认块：嵌在浮层里的一段警示 + 取消/确认两行。 */
+.dsr-mcp-confirm { margin:4px var(--dsh-sidebar-row-padding) 8px; padding:8px; border-radius:var(--dsw-radius-md);
+  border:1px solid var(--dsw-alias-state-warn-primary); }
+.dsr-mcp-confirm-title { font-size:13px; line-height:18px; font-weight:600; color:var(--dsw-alias-label-primary); }
+.dsr-mcp-confirm-body { margin-top:4px; font-size:12px; line-height:17px; color:var(--dsw-alias-label-secondary); }
+.dsr-mcp-confirm-actions { display:flex; gap:6px; margin-top:6px; }
+.dsr-mcp-confirm-actions .dsr-row { min-height:28px; }
