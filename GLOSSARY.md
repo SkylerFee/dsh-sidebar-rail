@@ -137,6 +137,17 @@ enabled === true && official !== true && installed !== false && availability !==
 
 账号 / 更多浮层只给「展开侧栏」，设置面板由宿主展开后的左下角齿轮打开，插件**无法代为拉起**（ADR-0005 查证表「打开设置面板」行）。2026-12-01 源码级重查的结论：设置的 `open` 状态是 `ui-settings-general` 闭包私有的 shell store——无公开动词、无 Remote 端点、无 preload 桥；`settings.launcher`/`settings.notice` 的 owner props 虽带 `openSettings`，但两槽被宿主账号插件独占；shortcuts 命令 `settings.open` 没有对外 `invoke`；Desktop 合成按键事件也会被 `native` 通道短路。与目录选择器不同（那次是公开通道体验差、私有桥更好，ADR-0005 第 5 条），这里是**唯一通道不在公开面**，插件侧无解，只能由宿主以 `settingsNavigation` 之类的服务把 shell store 提供出来。设置入口在浮层里的路径文案见 `account.settingsPath` 字典键。
 
+## MCP 服务 mcpservers
+
+「MCP 服务」浮层（图标轨第 5 个入口）：列出宿主连接器页里的自定义 MCP 服务器（profile 里 `@deepseek-ai/dsh-mcp-manager/server` 的每一行），并允许开/关每一台。
+
+- **数据源**：`dsh-client-ui-connectors` 的私有 remote `connectors/watchServers` 推送流——每帧 `{available, revision, servers:[{id,name,state,error,raw.transport,inherited}]}`；`state` 是宿主归一过的三态：`on` / `off` / `failed`。
+- **开关**：`connectors/setServerEnabled(id, enabled, revision)`，必须带最新一帧的 `revision`（过期会得 `connectors/conflict`，UI 提示重试）。返回的是 `RemoteResult` 帧（`{ok:true}` / `{ok:false,error}`），**不抛异常**。
+- **本地命令确认**：`stdio` 服务器从 `off` 到 `on` 的启用要求一次明确确认（与宿主连接器页同口径：本地命令以用户权限运行、不经沙箱）；远程 http 服务与关闭不要求。确认判定在 `model/mcp.ts` 的 `needsRunConfirmation`。
+- **分区**：「已启用」（`on`）、「未启用」（`off`）、「启动失败」（`failed`）——失败放最后，不打断正常条目。
+- **官方 / 自定义**：宿主 `inherited` 为 `true` 的行来自 bundle 等组合层，标「官方」；为 `false` 的行由 profile 补丁添加，标「自定义」。
+- **边界**：`remote.connectors` 非宿主公开契约（owner-only，UI 插件自己挂载的命名空间）；缺席/超时/失败都落可见失败态，并从浮层提供「打开面板」回到宿主连接器页。ADR-0005 第 6 条是它的唯一例外记录。
+
 ## 定时任务标记 scheduled-task mark
 
 会话行行首那个时钟图标，表示「这个会话有活跃的定时任务」。照抄宿主 `ui-schedule` 的 `SessionScheduleMark`。

@@ -100,6 +100,38 @@ mainFrame 与 `dsh://app` origin，不区分调用方是宿主还是插件。宿
 不会坏功能。这与「不偷宿主内部 state / props」不冲突——桥是宿主刻意暴露给渲染进程的
 能力面，不是组件内部状态。
 
+### MCP 服务器列表：`remote.connectors` 私有 remote（2026-12-17 新增例外）
+
+宿主连接器页的自定义 MCP 服务器列表与开关来自 `dsh-client-ui-connectors` 的私有
+remote `remote.connectors`（`watchServers` 流 + `setServerEnabled(id, enabled,
+revision)`），它是该 UI 插件自己 `ctx.remote.$mount()` 到共享根 `ctx.remote` 上的
+命名空间，不在插件运行器的 `api-catalog` 公开服务表里，也不在 `dsh-api-remotes`
+的默认挂载清单里；`connectors/*` 与 `mcpManager/*` 在 LIVEshare 的
+`endpoint-classification` 里都是 `owner-only`。
+
+真机探针（DSH `0.3.0-rc.3`）实测：插件在 `apply` 里 `ctx.get('remote.connectors')` 能拿到
+对象（方法：`watchServers`、`setServerEnabled`、`saveServer`、`removeServer`、
+`scanImports`、`importServers`），`watchServers` 推首帧
+`{available:true, revision, servers:[...]}`（本机 5 台全 `on`），用假 revision 调
+`setServerEnabled` 返回 `{ok:false, error:{code:'connectors/conflict'}}`——调用能到达
+Host、revision 校验在写入前拒绝，未改动配置。
+
+本次为「MCP 服务」浮层新增的例外（第 6 条）：
+6. **MCP 服务器列表与开关允许走 `remote.connectors` 私有 remote**，但必须满足：
+   - 只做渐进增强：`remote.connectors` 缺席或形状不符（非 owner、宿主无连接器页、
+     版本变动）时，浮层显示明确的「不可用」失败态并提供「打开面板」入口，绝不让
+     插件加载失败或显示假数据；
+   - `watchServers` 的流订阅有 `REMOTE_TIMEOUT_MS` 预算，超时落「加载超时」失败态；
+   - `setServerEnabled` 回来的 `RemoteResult` 帧按 `ok:false` 的 `code` 区分
+     `connectors/conflict`（提示重试，UI 不自行重连）与其他失败，错误可读；
+   - 与宿主连接器页同一安全口径：对 `stdio` 服务器从 `off` 到 `on` 的启用必须先经
+     一次明确确认（本地命令以用户权限运行、不经沙箱），不得静默放行；
+   - 归一的输入一律按 `unknown` 收窄（`model/mcp.ts` 纯函数，可单测）；
+     `normalizeMcpFrame` 对畸形帧退化为 `available:false` 而不是画空列表。
+
+新字段「transport」来自宿主行 `raw.transport`，仅用于判断是否需要运行确认。
+开关用最新一帧的 `revision`；不在 UI 自己重连流（conflict 后请用户重试或重开浮层）。
+
 ### `sessionIds` 不是「全部会话」，而是宿主过滤后的成员
 
 `entity.ts` 里是 `get sessionIds() { return this.record.sessionIds.filter(id => candidateMatches(id, path)) }`
@@ -140,11 +172,15 @@ nextRun = deliveryFloorEndsAt > scheduledAt ? deliveryFloorEndsAt : scheduledAt
   `__DSH_DIRECTORY_PICKER__` 的一处可选依赖，被 `model/directory-picker.ts` 与
   `test/directory-picker.test.ts` 固定住行为。宿主若把这条桥提升为公开能力，或让
   `uiWorkspace.pickDirectory()` 内部优先走它，本例外即可收缩为一行直调。
+- （2026-12-17）「MCP 服务」浮层列出并开关自定义 MCP 服务器；代价是对
+  `remote.connectors`（`dsh-client-ui-connectors` 的私有 remote）的一处可选依赖，由
+  `model/mcp.ts` 与 `test/mcp.test.ts` 固定行为，缺席时显示「当前宿主不提供 MCP 服务管理」。
+  宿主若把它提升为公开 Remote 服务，本例外即可换回公开路径。
 
 ## 不要做什么
 
 不要因为「看起来能拿到」就去用 `TaskManagerPage` 的内部 state、`sidebar.settings` 的内部 store，或任何 `entriesOfSlot(...).inject()` 的返回值。这些在宿主升级时会静默失效，而插件是装在别人机器上的。
 
-私有 preload 桥是唯一的、写明条件的例外（见上节第 5 条）：仅限目录选择器，仅限渐进增强，
-不得推广成「只要全局对象上能摸到就用」——`__DSH_HOST_PATHS__`、`dshDesktop`、`dshPlatform`
-等其他私有桥**不在**本例外范围内。
+私有 preload 桥与 `remote.connectors` 是两处写明条件的例外（见上节第 5、6 条）：仅限目录选择器
+与 MCP 服务器列表/开关，且都仅限渐进增强，不得推广成「只要全局对象上能摸到就用」——
+`__DSH_HOST_PATHS__`、`dshDesktop`、`dshPlatform` 等其他私有桥**不在**本例外范围内。

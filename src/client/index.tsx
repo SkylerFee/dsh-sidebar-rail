@@ -204,6 +204,64 @@ function buildInjectFace(ctx: ClientContext): Record<string, unknown> {
         if (timerId !== undefined) window.clearTimeout(timerId)
       }
     },
+    // MCP 服务器（连接器页的自定义 MCP 服务器）：宿主 dsh-client-ui-connectors 的私有
+    // remote `remote.connectors`。它不是公开契约（owner-only，UI 插件自己 $mount），
+    // 所以按可选能力处理：缺席或形状不符时 mcpWatch / mcpSetEnabled 返回可判定的失败，
+    // 由 UI 落到失败态，而不是让插件加载失败。
+    mcpWatch: (onFrame: (frame: unknown) => void): (() => void) => {
+      // 服务缺席或形状不符（旧宿主没有 connectors bundle）：立即报一帧 `available:false`，
+      // 让界面马上显示「当前宿主不提供 MCP 服务管理」，而不是空等 REMOTE_TIMEOUT_MS 超时。
+      const unavailable = (): (() => void) => {
+        onFrame({ available: false })
+        return () => {}
+      }
+      const connectors = ctx.get('remote.connectors')
+      if (connectors === null || typeof connectors !== 'object') return unavailable()
+      const watch = (connectors as { watchServers?: unknown }).watchServers
+      if (typeof watch !== 'function') return unavailable()
+      const controller = new AbortController()
+      let live = true
+      let iterator: AsyncIterator<unknown> | undefined
+      try {
+        iterator = (watch as (signal: AbortSignal) => AsyncIterable<unknown>).call(connectors, controller.signal)[Symbol.asyncIterator]()
+      } catch (error) {
+        console.warn('[dsh-sidebar-rail] mcp watch failed to open', error)
+        return unavailable()
+      }
+      void (async () => {
+        try {
+          while (live) {
+            const next = await iterator.next()
+            if (!live || next.done === true) break
+            onFrame(next.value)
+          }
+        } catch (error) {
+          if (live) console.warn('[dsh-sidebar-rail] mcp watch stream failed', error)
+        }
+      })()
+      return () => {
+        live = false
+        controller.abort()
+        void iterator.return?.().catch(() => undefined)
+      }
+    },
+    mcpSetEnabled: (id: string, enabled: boolean, revision: string): Promise<unknown> => {
+      const connectors = ctx.get('remote.connectors')
+      if (connectors === null || typeof connectors !== 'object') {
+        return Promise.resolve({ ok: false, error: { code: 'connectors/unavailable' } })
+      }
+      const set = (connectors as { setServerEnabled?: unknown }).setServerEnabled
+      if (typeof set !== 'function') {
+        return Promise.resolve({ ok: false, error: { code: 'connectors/unavailable' } })
+      }
+      try {
+        return Promise.resolve(
+          (set as (id: string, enabled: boolean, revision: string) => Promise<unknown>).call(connectors, id, enabled, revision),
+        )
+      } catch (error) {
+        return Promise.reject(error)
+      }
+    },
     fallbackText: 'Sidebar rail unavailable',
   }
 }
