@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { h } from './jsx.ts'
 import { Boundary } from './components/primitives.tsx'
 import { RailOverlay } from './components/RailOverlay.tsx'
+import { SettingsRail } from './components/SettingsRail.tsx'
 import {
   localeSource,
   panelEntriesSource,
@@ -41,6 +42,8 @@ interface ClientContext {
   locale: LocaleFace & {
     /** 注册一个命名空间的字典，返回清理句柄。 */
     register(namespace: string, dictionaries: Record<string, Record<string, string>>): () => void
+    /** 绑定命名空间的翻译函数；旧宿主若没有该方法需要兜底。 */
+    bind?: (namespace: string) => (key: string) => string
   }
   /** 布局服务：面板选择与侧栏折叠。 */
   layout: {
@@ -316,6 +319,23 @@ export function apply(ctx: ClientContext): void {
       h(RailOverlay, props as never)))) as () => void
 
     ctx.effect(registerOverlay, 'dsh-sidebar-rail: rail overlay')
+
+    // 宿主设置里的本插件分区。`settings.section` 是宿主公开扩展点（0.2.1 起
+    // 即存在）：用独立 id 增量注册，不改动宿主自带分区；标签 thunk 每次投影
+    // 重新求值，因此切换语言无需重新注册。
+    const registerSettingsSection = (): (() => void) => ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section',
+      id: 'dsh-sidebar-rail',
+      order: 30,
+      label: () => {
+        const bound = typeof ctx.locale.bind === 'function' ? ctx.locale.bind(NS) : undefined
+        // 旧宿主若没有 bind 方法（0.2.1 起已具备），退回注册时读到的字典文案。
+        return typeof bound === 'function' ? String(bound('settings.nav')) : zh['settings.nav']
+      },
+      locale: NS,
+    }, (props: never) => h(SettingsRail, props))) as () => void
+
+    ctx.effect(registerSettingsSection, 'dsh-sidebar-rail: settings section')
   } catch (error) {
     console.error('[dsh-sidebar-rail] apply failed; the shipped sidebar is unaffected', error)
   }

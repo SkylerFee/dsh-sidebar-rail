@@ -100,6 +100,16 @@ export type SessionStatusSnapshotLike =
 /** 会话行的状态标记；`idle` 由渲染层画成空。 */
 export type SessionMark = 'warning' | 'ongoing' | 'done' | 'idle'
 
+/**
+ * 侧栏图标轨的会话排序规则。
+ *
+ * - `updated-asc`：按更新时间正序（最早在前），默认；
+ * - `updated-desc`：按更新时间倒序（最新在前）；
+ * - `title-asc`：按标题字母序。
+ */
+export type SessionSortOrder = 'updated-asc' | 'updated-desc' | 'title-asc'
+
+
 /** 一个工作区行（置顶区与普通区共用）。 */
 export interface WorkspaceRow {
   readonly id: WorkspaceId
@@ -112,6 +122,8 @@ export interface ProjectSessionRow {
   readonly id: SessionId
   readonly title: string
   readonly meta: string
+  /** 最近更新时间（epoch 毫秒）；缺失时按 0，用于排序。 */
+  readonly updatedAt?: number | undefined
   readonly archived: boolean
   readonly current: boolean
   /**

@@ -171,3 +171,13 @@ enabled === true && official !== true && installed !== false && availability !==
 「未启用」**只包含已安装但被关闭的包**，不列尚未安装的官方按需插件（`availability === 'missing'` 的那些）。数据源同样是 `pluginManager/listBundles`。
 
 点击条目打开插件管理面板。
+
+## 侧栏图标轨设置 sidebar rail settings
+
+宿主设置面板里的本插件分区（`settings.section`，`id: 'dsh-sidebar-rail'`、`order: 30`、标签 thunk 跟随 locale）。与轨共享同一个存储键 `dsh.sidebar-rail.v1`，改完即时生效：
+
+- **默认展示会话数量** `recentCount`：每个会话列表默认展示的非空白会话条数，1–100，默认 10；也是「显示更多」每次增加的步长。
+- **会话排序规则** `sessionSort`：最近会话与展开项目中的会话共用；`updated-asc`（默认，最早在前）/ `updated-desc`（最新在前）/ `title-asc`（标题字母序）。
+- **展示的项目** `hiddenWorkspaceIds`：被关掉的项目从图标轨中隐藏，其会话同时从「最近会话」分区排除；不删除宿主数据。
+
+宿主 `settings.section` 槽从 0.2.1-rc.5 起就存在；插件只增量注册自己的 id，不动宿主分区。

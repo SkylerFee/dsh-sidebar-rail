@@ -27,7 +27,7 @@
 | Linux Desktop | 宿主保留 56px 折叠轨 | 不渲染（列宽探测自动让位） |
 | Web（任意系统） | 宿主自带折叠轨 | 不渲染。2026-12-01 调研确认「隐藏宿主轨、插件接管」在插件侧无干净路径（宿主把折叠列宽硬编码为 TS 常量 `SIDEBAR_COLLAPSED = 56` 并以内联样式写入 frame，改它即违反硬约束 3；伪造 `data-platform='darwin'` 会炸掉 shortcuts 服务的 desktop 桥检查）。干净解法是宿主一行式 PR（`collapsedWidth` 加公开开关，`data-windows-titlebar` 同款 html 属性机制）；插件可独立交付的上限是「共存模式」。详见 [ADR-0005](adr/0005-host-public-api-boundary.md) 查证表 |
 
-判据是 `document.documentElement.dataset.platform === 'darwin'`、宿主 frame 带 `data-sidebar-collapsed` 且视口宽度 ≥ 768px，任一不成立就 `return null`。插件**没有设置块**：唯一的设置项（可调最近会话条数）在 0.4.0 被分页取代，`plugins.bundle.config` 的注册与 `RailSettings` 组件一并删除。
+判据是 `document.documentElement.dataset.platform === 'darwin'`、宿主 frame 带 `data-sidebar-collapsed` 且视口宽度 ≥ 768px，任一不成立就 `return null`。插件**在宿主设置中提供自己的分区**（`settings.section`，`id: 'dsh-sidebar-rail'`、`order: 30`，标签 thunk 跟随 locale）：可设置默认展示会话数量（1–100，步进与「显示更多」同步）、会话排序规则（默认更新时间正序，最早在前；另有倒序与标题字母序）、逐个开关侧栏要展示的项目。旧的插件详情页设置块（`plugins.bundle.config`）不再注册。
 
 ## 2. 挂载点：`shell.overlay` list 槽
 
@@ -194,8 +194,8 @@ transform: translateX(-100%);
 | 段 | 规则 | 排序 |
 | --- | --- | --- |
 | 置顶项目 | 命中 `pinnedWorkspaceIds` 的工作区 | 置顶顺序（最近置顶在前） |
-| 项目 | 其余工作区 | 宿主返回顺序 |
-| 最近会话 | 未归档、非子代理的会话；空白会话只保留当前那一个 | `updatedAt` 倒序，分页显示：默认 10 条，注意力行自动突破水位，点「显示更多」再 +10 |
+| 项目 | 其余未隐藏的工作区（`hiddenWorkspaceIds` 排除） | 宿主返回顺序；展开后的会话按设置页排序规则 |
+| 最近会话 | 未归档、非子代理的会话；空白会话只保留当前那一个；隐藏项目的成员不进入 | 由设置页的会话排序规则决定（默认按 `updatedAt` 正序，最早在前；可选倒序或标题字母序）；分页显示：默认 `recentCount` 条（默认 10，1–100），注意力行自动突破水位，点「显示更多」再 +`recentCount` |
 
 项目展开列表与它共享两条规则：**子代理会话一律不渲染**（宿主 `sessionVisible` 对所有工作区成员生效），**状态标记同源同判定**；注意力水位同样按「运行中 / 有待操作 / 已完成未读 / 当前会话」自动突破。标记实际渲染在行尾，见 §15 的既有勘误。
 
@@ -204,7 +204,8 @@ transform: translateX(-100%);
 位置是**行尾固定槽**（`.dsr-project-status`，紧随其后是新建会话按钮）：`.dsr-row-main` 占满可伸缩宽度，状态槽 `flex:none` 不被长标题挤压，于是图标位置恒定、标题只在真正放不下时省略。`.dsr-project-status:empty { display:none }` 保证 idle 项目不留下空槽。另需注意全局那条 `.dsr-row:hover .dsr-row-title { text-overflow: clip }` 是为**会话**标题的 marquee 准备的——项目标题没有 marquee，已在项目行内把省略号恢复回来，否则悬停时标题会被硬切且看不到省略号。
 
 - 置顶持久化：`localStorage['dsh.sidebar-rail.v1'] = { pinnedWorkspaceIds: string[] }`，行内图钉按钮切换，写入用合并语义（`{ ...readStore(), ...patch }`）。展开的项目存在同一键的 `expandedProjectIds`（0.4.0 起），写入同样走合并语义，两个字段互不覆盖。
-- 列表分页是组件内状态，不落盘：基础 `PAGE_SIZE = 10`，自动提升上限 `PAGE_SIZE_AUTO_MAX = 50`，只升不降，浮层 `dismiss` / `retract` 时复位。实现见 `hooks/use-flyout.ts`（水位控制器）与 `model/workspaces.ts`（`watermarkSlice` / `requiredWatermark`），照抄宿主 `WorkspaceBrowser` 的同名机制。
+- 偏好持久化（设置页与轨共享同一份 `dsh.sidebar-rail.v1` 合并存储）：`recentCount`（默认展示会话数量，默认 10、范围 1–100）、`sessionSort`（`updated-asc` 默认 / `updated-desc` / `title-asc`）、`hiddenWorkspaceIds`（不在侧栏展示的项目 id），以及置顶与展开项目。`readPreferences` / `setRecentCount` / `setSessionSort` / `setWorkspaceHidden` 写走「先重读、再合并」，并通过同一快照通知设置页与轨刷新。
+- 列表分页是组件内状态，不落盘：基础一页 = 设置里的 `recentCount`（缺省 `PAGE_SIZE = 10`），自动提升上限 `PAGE_SIZE_AUTO_MAX = 50`，只升不降，「显示更多」每次在当前有效水位上再加一页，浮层 `dismiss` / `retract` 时复位。实现见 `hooks/use-flyout.ts`（水位控制器）与 `model/workspaces.ts`（`watermarkSlice` / `requiredWatermark`），照抄宿主 `WorkspaceBrowser` 的同名机制。
 - 折叠状态**不再**由插件持久化：宿主自己持有并持久化，插件只读 `data-sidebar-collapsed`。
 
 ## 12. 重构中删除的能力
@@ -216,7 +217,7 @@ transform: translateX(-100%);
 | 插件自己的折叠状态持久化（store 里的 `collapsed`、挂载时 `toggleSidebar()` 校正） | 删除。折叠状态归宿主 |
 | `openSettings` 命令探测 | 删除。账号 / 更多浮层只给「展开侧栏」，把设置入口交回宿主。2026-12-01 源码级复查确认这一删除不可逆：设置面板的 shell store 是宿主闭包私有（无公开 API / Remote 端点 / preload 桥，shortcuts 亦无 `invoke`），插件侧不存在拉起通道，完整排除链见 [ADR-0005](adr/0005-host-public-api-boundary.md) 查证表 |
 | `workspaceSessions` 辅助函数 | 删除。会话归属改用 `WorkspaceView.sessionIds` 反查 |
-| 可调的最近会话条数（`recentCount`）、浮层底部步进器、插件详情页设置块 | 删除（0.4.0）。改为分页：`PAGE_SIZE = 10` + 「显示更多」，注意力行自动突破水位；`RailSettings` 组件与 `plugins.bundle.config` 注册一并移除 |
+| 插件详情页设置块（`plugins.bundle.config`）与 `RailSettings` | 删除（0.4.0），改为宿主公开 `settings.section` 中的独立设置分区（`SettingsRail`，`id: 'dsh-sidebar-rail'`）；最近会话条数由该分区中的 `recentCount` 重建（默认 10，范围 1–100），并新增会话排序与项目展示开关 |
 
 ## 13. 容错
 

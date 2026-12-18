@@ -445,7 +445,7 @@ test('deriveSections: normal rows keep host order when nothing is pinned', () =>
   assert.deepEqual(sections.normalRows.map((r) => r.id), ['ws1', 'ws2', 'ws3'])
 })
 
-test('deriveSections: recent sessions are newest-first, filtered, and untruncated', () => {
+test('deriveSections: recent sessions default to updated-time ascending (oldest first), filtered, untruncated', () => {
   const byId: Record<string, SessionSummaryLike> = {}
   for (let i = 0; i < 14; i += 1) byId[`s${i}`] = session(`s${i}`, { updatedAt: i * 10 })
   byId.archived = session('archived', { updatedAt: 999 })
@@ -458,9 +458,15 @@ test('deriveSections: recent sessions are newest-first, filtered, and untruncate
   // 过滤仍然生效：归档/非当前空白/子代理都不出现。
   const ids = sections.recentRows.map((row) => row.id)
   assert.ok(!ids.includes('archived') && !ids.includes('blank') && !ids.includes('sub'))
-  // 倒序：最新在前，且一条都不截断。
-  assert.deepEqual(ids.slice(0, 3), ['s13', 's12', 's11'])
-  assert.deepEqual(ids.at(-1), 's0')
+  // 默认按更新时间正序（最早在前）：一条都不截断。
+  assert.deepEqual(ids.slice(0, 3), ['s0', 's1', 's2'])
+  assert.deepEqual(ids.at(-1), 's13')
+  // 排序规则可切换为倒序。
+  const newest = deriveSections(WORKSPACES, { byId }, ['archived'], [], 'en', false, undefined, 'updated-desc')
+  assert.deepEqual(newest.recentRows.slice(0, 3).map((r) => r.id), ['s13', 's12', 's11'])
+  // 标题排序。
+  const titled = deriveSections(WORKSPACES, { byId }, ['archived'], [], 'en', false, undefined, 'title-asc')
+  assert.deepEqual(titled.recentRows.slice(0, 3).map((r) => r.id), ['s0', 's1', 's10'])
 })
 
 test('deriveSections: the current blank session stays in recent rows', () => {
@@ -473,8 +479,8 @@ test('deriveSections: the current blank session stays in recent rows', () => {
   }
   const sections = deriveSections(WORKSPACES, sessions, [], [], 'en', false)
   assert.deepEqual(sections.recentRows.map((r) => [r.id, r.active]), [
-    ['normal', false],
     ['blankCur', true],
+    ['normal', false],
   ])
 })
 
@@ -489,7 +495,9 @@ test('deriveSections: other blank sessions are hidden from recent rows', () => {
     },
   }
   const sections = deriveSections(WORKSPACES, sessions, [], [], 'en', false)
-  assert.deepEqual(sections.recentRows.map((r) => r.id), ['blankCur', 'normal'])
+  assert.deepEqual(sections.recentRows.map((r) => r.id), ['normal', 'blankCur'])
+  const newest = deriveSections(WORKSPACES, sessions, [], [], 'en', false, undefined, 'updated-desc')
+  assert.deepEqual(newest.recentRows.map((r) => r.id), ['blankCur', 'normal'])
 })
 
 test('currentSessionId: a covering panel clears the highlight', () => {
@@ -522,7 +530,7 @@ test('deriveSections: recent rows carry the host status mark for the renderer', 
   const sections = deriveSections(WORKSPACES, sessions, [], [], 'en', false, statuses)
   assert.deepEqual(
     sections.recentRows.map((r) => [r.id, r.status]),
-    [['run', 'ongoing'], ['wait', 'warning'], ['unread', 'done'], ['plain', 'idle']],
+    [['plain', 'idle'], ['unread', 'done'], ['wait', 'warning'], ['run', 'ongoing']],
   )
 })
 
@@ -544,7 +552,7 @@ test('deriveSections: recent rows mark the session the main view shows', () => {
   }
   // 没有面板覆盖时，主视图保留的那个会话要高亮。
   const shown = deriveSections(WORKSPACES, sessions, [], [], 'en', false)
-  assert.deepEqual(shown.recentRows.map((r) => [r.id, r.active]), [['s1', false], ['s2', true]])
+  assert.deepEqual(shown.recentRows.map((r) => [r.id, r.active]), [['s2', true], ['s1', false]])
   // 有面板覆盖会话时，全部不高亮。
   const covered = deriveSections(WORKSPACES, sessions, [], [], 'en', true)
   assert.deepEqual(covered.recentRows.map((r) => r.active), [false, false])
@@ -629,7 +637,8 @@ test('pagination: a current blank session at the tail does not blow up the water
   ids.push('blankCur')
   byId.blankCur = session('blankCur', { updatedAt: 1, blank: true, retainedBy: { mainView: 1 } })
 
-  const rows = projectSessionRows(ids, byId, 'en', [], 'blankCur')
+  // 显式倒序，保持「当前空白会话排最后」的回归场景；默认正序时它排最前。
+  const rows = projectSessionRows(ids, byId, 'en', [], 'blankCur', undefined, 'updated-desc')
   assert.equal(rows.length, 30, 'every non-blank member plus the current blank one')
   assert.equal(rows.at(-1)!.blank, true, 'the surviving blank row must be marked, or pagination breaks')
   assert.equal(rows.at(-1)!.current, true)

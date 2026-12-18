@@ -178,6 +178,8 @@ export interface LocaleFace {
   getSnapshot?(): unknown
   getLocale?(): unknown
   subscribe(listener: () => void): () => void
+  /** 可选：绑定一个命名空间的翻译函数（0.2.1 起存在）；旧宿主缺失时调用方兜底。 */
+  bind?(namespace: string): (key: string) => string
 }
 
 /**

@@ -139,9 +139,12 @@ function expandedProjectsOf(ids: readonly string[]): Readonly<Record<string, boo
  * `dsh.sidebar-rail.v1#expandedProjectIds`，跨浮层开关保留；**折叠的分区**是
  * 每次打开都重置的临时状态，不写盘。
  * @param appWindow - 可注入的 window（默认取全局，便于测试替身）。
+ * @param pageSize - 每个列表的基础一页条数（来自设置页；缺省 `PAGE_SIZE`）。
  * @returns 浮层控制器。
  */
-export function useFlyout(appWindow: Window = window): FlyoutController {
+export function useFlyout(appWindow: Window = window, pageSize: number = PAGE_SIZE): FlyoutController {
+  // 基础一页条数：设置页可改，非法值回退默认，且运行时随偏好更新。
+  const base = typeof pageSize === 'number' && Number.isFinite(pageSize) && pageSize >= 1 ? Math.round(pageSize) : PAGE_SIZE
   const [open, setOpen] = useState<FlyoutKind | null>(null)
   const [anchor, setAnchor] = useState<FlyoutAnchor>(DEFAULT_ANCHOR)
   const [foldedSections, setFoldedSections] = useState<FoldedSections>({})
@@ -204,8 +207,8 @@ export function useFlyout(appWindow: Window = window): FlyoutController {
     const raised = watermarks[key]
     const floor = typeof raised === 'number' && Number.isFinite(raised) ? raised : 0
     const auto = typeof required === 'number' && Number.isFinite(required) ? required : 0
-    return Math.max(PAGE_SIZE, floor, auto)
-  }, [watermarks])
+    return Math.max(base, floor, auto)
+  }, [watermarks, base])
 
   /**
    * 点「显示更多」：在当前**有效**水位上再加一页。
@@ -222,9 +225,9 @@ export function useFlyout(appWindow: Window = window): FlyoutController {
       const auto = typeof required === 'number' && Number.isFinite(required) ? required : 0
       // 新值恒等于「当前有效水位 + 一页」，因此一定大于已记下的值，
       // 不需要「是否已到」的守卫——那类守卫在这里恒为假，只会成为死代码。
-      return { ...current, [key]: Math.max(PAGE_SIZE, floor, auto) + PAGE_SIZE }
+      return { ...current, [key]: Math.max(base, floor, auto) + base }
     })
-  }, [])
+  }, [base])
 
   /**
    * 记下一次自动需求水位，只升不降。
@@ -238,7 +241,7 @@ export function useFlyout(appWindow: Window = window): FlyoutController {
    * @param required - 自动需求水位；非法值、不高于 `PAGE_SIZE` 或小于当前值时忽略。
    */
   const noteWatermark = useCallback((key: string, required: number): void => {
-    if (!Number.isFinite(required) || required <= PAGE_SIZE) return
+    if (!Number.isFinite(required) || required <= base) return
     const wanted = Math.round(required)
     setWatermarks((current) => {
       const raised = current[key]
@@ -246,7 +249,7 @@ export function useFlyout(appWindow: Window = window): FlyoutController {
       if (wanted <= floor) return current
       return { ...current, [key]: wanted }
     })
-  }, [])
+  }, [base])
 
   /**
    * 写入添加项目动作的状态。

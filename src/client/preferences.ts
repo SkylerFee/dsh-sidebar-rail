@@ -1,27 +1,33 @@
 /**
- * 偏好读写（置顶项目与展开项目）。
+ * 偏好读写（置顶项目、展开项目、默认展示条数、会话排序与隐藏项目）。
  *
- * 存储只保存 `pinnedWorkspaceIds` 与 `expandedProjectIds`（键
- * `dsh.sidebar-rail.v1`）；**分区收起状态与列表水位都不落盘**
- * （spec-0.5.0 §4.2、spec-0.5.1 §4）。
+ * 存储保存 `pinnedWorkspaceIds`、`expandedProjectIds`、`recentCount`、
+ * `sessionSort` 与 `hiddenWorkspaceIds`（键 `dsh.sidebar-rail.v1`）；**分区
+ * 收起状态与列表水位都不落盘**（spec-0.5.0 §4.2、spec-0.5.1 §4）。
  *
  * 每次写入都是「先重读、再合并」，因此一个字段的写入不会覆盖另一个字段。
- * 0.5.1 移除了可调的 `recentCount` 偏好——它已整项删除，合并语义现在只服务
- * 上面两个字段，但「不互相覆盖」这条性质必须继续成立。
+ * 由设置页与图标轨共享：设置页改一个偏好，轨下一帧就读到它。
  */
 import { STORE_KEY } from './model/constants.ts'
+import { DEFAULT_RAIL_PREFERENCES, normalizePreferences, type RailPreferences } from './model/preferences.ts'
+import type { SessionSortOrder } from './model/types.ts'
 
 /**
  * 持久化的插件状态。
  *
- * 字段都可缺席：旧版本写入的对象可能还带着已废弃的 `recentCount`。读路径
- * **不清理**未知字段（读不写盘），所以老存储里的 `recentCount` 会原样留着，
- * 却再没有任何代码读它。
+ * 字段都可缺席：旧版本写入的对象可能缺新字段，也可能带着已废弃字段。读路径
+ * **不清理**未知字段（读不写盘），合并时原样保留。
  */
 export interface StoredRailState {
   readonly pinnedWorkspaceIds?: readonly string[] | undefined
   /** 展开中的项目（工作区 id 数组）；0.5.0 起与置顶字段共用同一个键。 */
   readonly expandedProjectIds?: readonly string[] | undefined
+  /** 每个会话列表默认展示的非空白会话条数；缺失时按 `DEFAULT_RECENT_COUNT`。 */
+  readonly recentCount?: number | undefined
+  /** 会话排序规则；缺失时按更新时间正序。 */
+  readonly sessionSort?: SessionSortOrder | undefined
+  /** 不在侧栏展示的工作区 id。 */
+  readonly hiddenWorkspaceIds?: readonly string[] | undefined
 }
 
 /**
@@ -32,10 +38,55 @@ export function readStore(): StoredRailState {
   try {
     const raw = window.localStorage.getItem(STORE_KEY)
     const parsed: unknown = raw === null ? null : JSON.parse(raw)
-    return parsed !== null && typeof parsed === 'object' ? (parsed as StoredRailState) : {}
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as StoredRailState) : {}
   } catch {
     return {}
   }
+}
+
+/**
+ * 读取归一化后的完整偏好：缺失/畸形字段落回默认值，供设置页与轨共享。
+ * @returns 字段齐全的偏好对象。
+ */
+export function readPreferences(): RailPreferences {
+  return normalizePreferences(readStore())
+}
+
+/**
+ * 更新默认展示数量并落盘；非法值先夹到允许范围。
+ * @param count - 目标条数。
+ * @returns 实际写入并生效的条数。
+ */
+export function setRecentCount(count: number): number {
+  const normalized = normalizePreferences({ recentCount: count }).recentCount
+  writeStore({ recentCount: normalized })
+  return normalized
+}
+
+/**
+ * 更新会话排序规则并落盘；未知值按默认更新时间正序。
+ * @param order - 目标规则。
+ * @returns 实际写入的排序规则。
+ */
+export function setSessionSort(order: SessionSortOrder): SessionSortOrder {
+  const normalized = normalizePreferences({ sessionSort: order }).sessionSort
+  writeStore({ sessionSort: normalized })
+  return normalized
+}
+
+/**
+ * 设置一个工作区是否在侧栏展示（隐藏/显示），写盘并返回新的隐藏列表。
+ * @param workspaceId - 工作区 id。
+ * @param hidden - true 表示从侧栏隐藏。
+ * @returns 更新后的隐藏列表（去重、保序）。
+ */
+export function setWorkspaceHidden(workspaceId: string, hidden: boolean): readonly string[] {
+  const current = normalizePreferences(readStore()).hiddenWorkspaceIds
+  const next = hidden
+    ? (current.includes(workspaceId) ? current : [...current, workspaceId])
+    : current.filter((id) => id !== workspaceId)
+  writeStore({ hiddenWorkspaceIds: next })
+  return next
 }
 
 /**
@@ -47,11 +98,89 @@ export function readStore(): StoredRailState {
  * @returns 无。存储失败只损失持久化，不影响渲染。
  */
 export function writeStore(patch: Partial<StoredRailState>): void {
+  let written = false
   try {
     window.localStorage.setItem(STORE_KEY, JSON.stringify({ ...readStore(), ...patch }))
+    written = true
   } catch {
     // 被禁用的存储后端绝不能打断渲染。
   }
+  if (written) notifyRailPreferences()
+}
+
+/** 偏好变化监听者（设置页与图标轨共用同一个快照）。 */
+const preferenceListeners = new Set<() => void>()
+/** 最近一次读出的原文，用于判断是否要重新解析快照。 */
+let preferenceRawKey: string | null | undefined
+/** 最近一次解析出的归一化偏好；同一存储原文返回同一引用（`useSyncExternalStore` 要求）。 */
+let preferenceSnapshot: RailPreferences = DEFAULT_RAIL_PREFERENCES
+
+/** 标记快照失效并通知所有订阅者。 */
+function notifyRailPreferences(): void {
+  preferenceRawKey = undefined
+  for (const listener of [...preferenceListeners]) {
+    try {
+      listener()
+    } catch {
+      // 单个订阅者失败不能阻挡其他订阅者与已完成的写入。
+    }
+  }
+}
+
+/**
+ * 读取当前偏好的缓存快照（供 `useSyncExternalStore` 使用）。
+ *
+ * 存储原文未变时返回同一对象引用，避免 React 无限重渲染；原文变化或被本地
+ * 写入失效后重新解析。
+ * @returns 归一化后的完整偏好。
+ */
+export function getRailPreferencesSnapshot(): RailPreferences {
+  let raw: string | null = null
+  try {
+    raw = window.localStorage.getItem(STORE_KEY)
+  } catch {
+    raw = null
+  }
+  if (raw !== preferenceRawKey) {
+    let parsed: unknown = {}
+    try {
+      parsed = raw === null ? {} : JSON.parse(raw)
+    } catch {
+      parsed = {}
+    }
+    preferenceRawKey = raw
+    preferenceSnapshot = normalizePreferences(parsed)
+  }
+  return preferenceSnapshot
+}
+
+/**
+ * 订阅偏好变化：本地写入立即通知，其他窗口写入由 `storage` 事件通知。
+ * @param listener - 变化回调。
+ * @returns 取消订阅的函数。
+ */
+export function subscribeRailPreferences(listener: () => void): () => void {
+  preferenceListeners.add(listener)
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key === null || event.key === STORE_KEY) listener()
+  }
+  const target = typeof window === 'undefined' ? null : window
+  if (target !== null && typeof target.addEventListener === 'function') {
+    target.addEventListener('storage', onStorage)
+  }
+  return () => {
+    preferenceListeners.delete(listener)
+    if (target !== null && typeof target.removeEventListener === 'function') {
+      target.removeEventListener('storage', onStorage)
+    }
+  }
+}
+
+/**
+ * 清除所有隐藏项目（恢复为默认：全部项目可见）。
+ */
+export function clearHiddenWorkspaces(): void {
+  writeStore({ hiddenWorkspaceIds: [] })
 }
 
 /**
