@@ -209,10 +209,16 @@ function buildInjectFace(ctx: ClientContext): Record<string, unknown> {
     // 所以按可选能力处理：缺席或形状不符时 mcpWatch / mcpSetEnabled 返回可判定的失败，
     // 由 UI 落到失败态，而不是让插件加载失败。
     mcpWatch: (onFrame: (frame: unknown) => void): (() => void) => {
+      // 服务缺席或形状不符（旧宿主没有 connectors bundle）：立即报一帧 `available:false`，
+      // 让界面马上显示「当前宿主不提供 MCP 服务管理」，而不是空等 REMOTE_TIMEOUT_MS 超时。
+      const unavailable = (): (() => void) => {
+        onFrame({ available: false })
+        return () => {}
+      }
       const connectors = ctx.get('remote.connectors')
-      if (connectors === null || typeof connectors !== 'object') return () => {}
+      if (connectors === null || typeof connectors !== 'object') return unavailable()
       const watch = (connectors as { watchServers?: unknown }).watchServers
-      if (typeof watch !== 'function') return () => {}
+      if (typeof watch !== 'function') return unavailable()
       const controller = new AbortController()
       let live = true
       let iterator: AsyncIterator<unknown> | undefined
@@ -220,7 +226,7 @@ function buildInjectFace(ctx: ClientContext): Record<string, unknown> {
         iterator = (watch as (signal: AbortSignal) => AsyncIterable<unknown>).call(connectors, controller.signal)[Symbol.asyncIterator]()
       } catch (error) {
         console.warn('[dsh-sidebar-rail] mcp watch failed to open', error)
-        return () => {}
+        return unavailable()
       }
       void (async () => {
         try {
