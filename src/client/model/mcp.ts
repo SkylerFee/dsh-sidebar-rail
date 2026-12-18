@@ -17,7 +17,7 @@ export type McpToggleOutcome =
 /**
  * 把 `watchServers` 的一帧归一化。
  *
- * 宿主帧形状：`{ available: true, revision, servers: [{ id, name, state, error? }] }`，
+ * 宿主帧形状：`{ available: true, revision, servers: [{ id, name, state, error?, raw?, inherited }] }`，
  * 或 `{ available: false }`（profile 缺少管理自定义服务器的能力）。
  * 未知/畸形输入一律当作 `available: false`，由 UI 走「不可用」失败态。
  * @param frame - 流里的一帧（unknown 边界）。
@@ -33,7 +33,7 @@ export function normalizeMcpFrame(frame: unknown): McpServersSnapshot {
   const servers: McpServerRow[] = []
   for (const item of list) {
     if (item === null || typeof item !== 'object') continue
-    const row = item as { id?: unknown; name?: unknown; state?: unknown; error?: unknown; raw?: unknown }
+    const row = item as { id?: unknown; name?: unknown; state?: unknown; error?: unknown; raw?: unknown; inherited?: unknown }
     const id = typeof row.id === 'string' ? row.id : ''
     if (id === '') continue
     const name = typeof row.name === 'string' && row.name !== '' ? row.name : id
@@ -45,7 +45,9 @@ export function normalizeMcpFrame(frame: unknown): McpServersSnapshot {
       ? (row.raw as { transport?: unknown }).transport
       : undefined
     const transport = typeof rawTransport === 'string' ? rawTransport : ''
-    servers.push({ id, name, state, error, transport })
+    // 宿主 `inherited`：不是 profile 补丁插入的行（来自 bundle 等其他组合层）即官方。
+    const official = row.inherited === true
+    servers.push({ id, name, state, error, transport, official })
   }
   return { available: true, revision, servers }
 }

@@ -606,7 +606,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         foldedSections,
         state: mcp,
         toggle: mcp.toggle,
-        openPanel: () => openMainPanel('plugins'),
+        openPanel: () => openMainPanel('plugins'), panelRef,
         shell,
       })
     }

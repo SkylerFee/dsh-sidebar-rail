@@ -333,13 +333,18 @@
   border-inline:var(--dsh-sidebar-paint-inset) solid transparent; border-radius:var(--dsw-radius-md); }
 .dsr-mcp-row:hover { background:var(--dsw-alias-interactive-bg-hover); }
 .dsr-mcp-row[data-mcp-state='failed'] .dsr-row-meta { color:var(--dsw-alias-state-warn-primary); }
+/* 行标题与来源标签同一行：名称占满剩余宽度，来源标签不收缩。 */
+.dsr-mcp-head { display:flex; align-items:center; gap:6px; min-width:0; }
+.dsr-mcp-source { flex:none; padding:0 5px; border-radius:var(--dsw-radius-sm, 6px);
+  font-size:11px; line-height:16px; color:var(--dsw-alias-label-secondary);
+  background:var(--dsw-alias-interactive-bg-hover); }
 
 /* 开关：36×20 胶囊 + 14px 滑块；打开时底色用宿主品牌主色。 */
 .dsr-switch { display:inline-flex; align-items:center; flex:none; width:32px; height:18px; padding:2px;
   box-sizing:border-box; border:none; border-radius:999px; background:var(--dsw-alias-border-l3);
   cursor:pointer; transition:background-color .15s ease; }
 .dsr-switch[data-checked='true'] { background:var(--dsw-alias-brand-primary); }
-.dsr-switch:disabled { opacity:.5; cursor:default; }
+.dsr-switch[aria-disabled='true'] { opacity:.5; cursor:default; }
 .dsr-switch-thumb { display:block; width:14px; height:14px; border-radius:50%;
   background:var(--dsw-alias-label-primary); transform:translateX(0); transition:transform .15s ease; }
 .dsr-switch[data-checked='true'] .dsr-switch-thumb { transform:translateX(14px);

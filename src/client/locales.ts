@@ -83,6 +83,8 @@ export const zh = {
   'mcp.stdioConfirm': '启用并运行',
   'mcp.stdioCancel': '取消',
   'mcp.settingsHint': '在插件 → 连接器页管理服务器',
+  'mcp.sourceOfficial': '官方',
+  'mcp.sourceCustom': '自定义',
 } as const
 
 /** 本插件的字典键联合。 */
@@ -163,6 +165,8 @@ export const en: Record<MessageKey, string> = {
   'mcp.stdioConfirm': 'Enable and run',
   'mcp.stdioCancel': 'Cancel',
   'mcp.settingsHint': 'Manage servers in Plugins → Connectors',
+  'mcp.sourceOfficial': 'Official',
+  'mcp.sourceCustom': 'Custom',
 }
 
 /**

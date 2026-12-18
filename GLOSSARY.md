@@ -141,10 +141,11 @@ enabled === true && official !== true && installed !== false && availability !==
 
 「MCP 服务」浮层（图标轨第 5 个入口）：列出宿主连接器页里的自定义 MCP 服务器（profile 里 `@deepseek-ai/dsh-mcp-manager/server` 的每一行），并允许开/关每一台。
 
-- **数据源**：`dsh-client-ui-connectors` 的私有 remote `connectors/watchServers` 推送流——每帧 `{available, revision, servers:[{id,name,state,error,raw.transport}]}`；`state` 是宿主归一过的三态：`on` / `off` / `failed`。
+- **数据源**：`dsh-client-ui-connectors` 的私有 remote `connectors/watchServers` 推送流——每帧 `{available, revision, servers:[{id,name,state,error,raw.transport,inherited}]}`；`state` 是宿主归一过的三态：`on` / `off` / `failed`。
 - **开关**：`connectors/setServerEnabled(id, enabled, revision)`，必须带最新一帧的 `revision`（过期会得 `connectors/conflict`，UI 提示重试）。返回的是 `RemoteResult` 帧（`{ok:true}` / `{ok:false,error}`），**不抛异常**。
 - **本地命令确认**：`stdio` 服务器从 `off` 到 `on` 的启用要求一次明确确认（与宿主连接器页同口径：本地命令以用户权限运行、不经沙箱）；远程 http 服务与关闭不要求。确认判定在 `model/mcp.ts` 的 `needsRunConfirmation`。
-- **分区**：「已启用」（`on`）、「启动失败」（`failed`）、「未启用」（`off`），与宿主的三种状态一一对应。
+- **分区**：「已启用」（`on`）、「未启用」（`off`）、「启动失败」（`failed`）——失败放最后，不打断正常条目。
+- **官方 / 自定义**：宿主 `inherited` 为 `true` 的行来自 bundle 等组合层，标「官方」；为 `false` 的行由 profile 补丁添加，标「自定义」。
 - **边界**：`remote.connectors` 非宿主公开契约（owner-only，UI 插件自己挂载的命名空间）；缺席/超时/失败都落可见失败态，并从浮层提供「打开面板」回到宿主连接器页。ADR-0005 第 6 条是它的唯一例外记录。
 
 ## 定时任务标记 scheduled-task mark

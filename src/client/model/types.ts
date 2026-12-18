@@ -258,6 +258,12 @@ export interface McpServerRow {
   readonly error: string
   /** 传输方式（宿主 `raw.transport`）：`stdio` / `streamable-http`；读不到时为空串。 */
   readonly transport: string
+  /**
+   * 是否由 bundle 等组合层（非 profile 补丁）提供的“官方”服务器行。
+   * 宿主 `CustomServerView.inherited` 直接给出：`true` = 其它层（bundle）添加，
+   * `false` = profile 补丁新增（用户在连接器页添加的“自定义”行）。
+   */
+  readonly official: boolean
 }
 
 /** `watchServers` 一帧归一化后的形状。 */

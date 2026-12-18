@@ -634,16 +634,22 @@ export class Boundary extends Component<BoundaryProps, BoundaryState> {
 }
 
 /**
- * MCP 服务器图标（插头样式，非宿主资产，自绘以保持零运行时依赖）。
+ * MCP 官方标识（Model Context Protocol 的官方 logo，来自 modelcontextprotocol 仓库）。
+ *
+ * 三段圆头弧线（原 viewBox 0 0 186 186，线宽 12），自绘 SVG path 以保持零运行时依赖。
  * @param props.size - 图标尺寸，默认 20。
  * @returns svg 元素。
  */
 export function IconMcp(props: { readonly size?: number | undefined }): ReactNode {
-  return h(Icon, props,
-    h('path', { d: 'M9 3v4M15 3v4' }),
-    h('path', { d: 'M7 7h10v3a5 5 0 0 1-10 0z' }),
-    h('path', { d: 'M12 15v3' }),
-    h('path', { d: 'M9 21h6' }))
+  const size = props.size ?? 20
+  return h('svg', {
+    viewBox: '0 0 186 186', width: size, height: size, fill: 'none', stroke: 'currentColor',
+    strokeWidth: 12, strokeLinecap: 'round', strokeLinejoin: 'round',
+    'aria-hidden': true, focusable: false,
+  },
+  h('path', { d: 'M25 97.8528L92.8823 29.9706C102.255 20.598 117.451 20.598 126.823 29.9706C136.196 39.3431 136.196 54.5391 126.823 63.9117L75.5581 115.177' }),
+  h('path', { d: 'M76.2653 114.47L126.823 63.9117C136.196 54.5391 151.392 54.5391 160.765 63.9117L161.118 64.2652C170.491 73.6378 170.491 88.8338 161.118 98.2063L99.7248 159.6C96.6006 162.724 96.6006 167.789 99.7248 170.913L112.331 183.52' }),
+  h('path', { d: 'M109.853 46.9411L59.6482 97.1457C50.2757 106.518 50.2757 121.714 59.6482 131.087C69.0208 140.459 84.2168 140.459 93.5894 131.087L143.794 80.8822' }))
 }
 
 /** 一个开关的入参。 */
@@ -652,8 +658,10 @@ export interface ToggleProps {
   readonly checked: boolean
   /** 无障碍标签。 */
   readonly label: string
-  /** 正在提交时禁用。 */
+  /** 正在提交时不可再次触发。 */
   readonly disabled?: boolean | undefined
+  /** 行 id，供外层在列表重排后恢复焦点。 */
+  readonly dataId?: string | undefined
   /** 切换回调（收到目标值）。 */
   readonly onChange: (next: boolean) => void
 }
@@ -661,9 +669,10 @@ export interface ToggleProps {
 /**
  * 一个无障碍的开关按钮（role=switch）。
  *
- * 不用 `<input type=checkbox>`：浮层里所有控件都是按钮，宿主主题的开关
- * （ui-primitives 的 Switch）也是同一语义。自绘保持零依赖。
- * @param props - 状态、标签与回调。
+ * 不用原生 `disabled` 属性：提交期间把按钮设为原生 disabled 会让它失焦，
+ * 浮层随后把「焦点掉到 body」误判成离开并关闭自己。改用 `aria-disabled`
+ * 保持可聚焦，同时在点击时自行拦截。
+ * @param props - 状态、标签、行 id 与回调。
  * @returns 按钮元素。
  */
 export function Switch(props: ToggleProps): ReactNode {
@@ -672,9 +681,10 @@ export function Switch(props: ToggleProps): ReactNode {
     role: 'switch',
     className: 'dsr-switch',
     'aria-checked': props.checked === true,
+    'aria-disabled': props.disabled === true ? 'true' : undefined,
     'aria-label': props.label,
     'data-checked': props.checked === true ? 'true' : undefined,
-    disabled: props.disabled === true,
+    'data-dsr-id': props.dataId === undefined ? undefined : props.dataId,
     onClick: () => { if (props.disabled !== true) props.onChange(!props.checked) },
   }, h('span', { className: 'dsr-switch-thumb' }))
 }
