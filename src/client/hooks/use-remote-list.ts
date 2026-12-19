@@ -45,6 +45,14 @@ export interface FlyoutListOptions<Row> {
   readonly normalize: (rows: readonly unknown[]) => readonly Row[]
   /** 日志标签，指出是哪一份列表。 */
   readonly label: string
+  /**
+   * 可选的变更订阅：在列表所属浮层打开期间调用，收到信号后重读。
+   *
+   * 用于定时任务目录（宿主 `schedule/changed`）：任务投递落库会让目标会话的
+   * 有效更新时间前进，重读后排序才能「每次触发后」自动更新，而不用重开浮层。
+   * 不传或订阅失败时行为与之前一致（仅打开时读一次）。
+   */
+  readonly watch?: ((listener: () => void) => () => void) | undefined
 }
 
 /**
@@ -56,7 +64,7 @@ export interface FlyoutListOptions<Row> {
  * @returns 当前列表状态。
  */
 export function useFlyoutList<Row>(options: FlyoutListOptions<Row>): ListState<Row> {
-  const { open, load, normalize, label } = options
+  const { open, load, normalize, label, watch } = options
   // 数组 join 成稳定字符串：它进 effect 依赖，引用不稳会每次渲染重跑。
   const when = Array.isArray(options.when) ? options.when.join(',') : options.when
   const whenKey = String(when)
@@ -69,6 +77,34 @@ export function useFlyoutList<Row>(options: FlyoutListOptions<Row>): ListState<R
   const normalizer = useRef(normalize)
   normalizer.current = normalize
   const started = useRef(false)
+  /** 打开期间收到的变更通知次数；变化即重读，同时保留已就绪的行避免闪烁。 */
+  const [revision, setRevision] = useState(0)
+  /** 重读失败只丢刷新，不把已经显示过的就绪行打成失败态。 */
+  const keepReady = (fallback: ListState<Row>): ((current: ListState<Row>) => ListState<Row>) => (current) =>
+    current.phase === 'ready' ? current : fallback
+
+  // 数据在浮层打开期间发生变化时（宿主 schedule/changed），收到信号后重读。
+  // watch 经 ref 读取：注入面对象可能每次渲染都是新引用，直接进依赖会反复订阅。
+  const watchRef = useRef(watch)
+  watchRef.current = watch
+  useEffect(() => {
+    if (!active) return undefined
+    const subscribe = watchRef.current
+    if (typeof subscribe !== 'function') return undefined
+    let dispose: (() => void) | undefined
+    try {
+      dispose = subscribe(() => setRevision((value) => value + 1))
+    } catch {
+      dispose = undefined
+    }
+    return () => {
+      try {
+        dispose?.()
+      } catch {
+        // 取消订阅失败不能影响卸载。
+      }
+    }
+  }, [active])
 
   useEffect(() => {
     // 关闭的浮层忘掉自己的尝试，于是重开会重试一次挂起的调用。
@@ -79,10 +115,12 @@ export function useFlyoutList<Row>(options: FlyoutListOptions<Row>): ListState<R
     if (started.current) return undefined
     started.current = true
     let live = true
-    setState({ phase: 'loading', rows: [] })
+    // 首次读显示加载态；变更通知触发的重读保留已就绪的行（相位与内容都不动），
+    // 避免排序与定时任务时钟因为一次后台刷新闪回旧状态。
+    setState((current) => current.phase === 'ready' ? current : { phase: 'loading', rows: [] })
     // AGENTS.md 硬约束 8：可选 Host 调用绝不能把界面留在永久加载态。
     const timer = window.setTimeout(() => {
-      if (live) setState({ phase: 'failed', rows: [] })
+      if (live) setState(keepReady({ phase: 'failed', rows: [] }))
     }, REMOTE_TIMEOUT_MS)
     Promise.resolve()
       .then(() => loader.current())
@@ -91,7 +129,7 @@ export function useFlyoutList<Row>(options: FlyoutListOptions<Row>): ListState<R
         const outcome = remoteOutcome(answer)
         if (outcome.kind !== 'ready') {
           // 'unavailable' 表示可选远程缺席——那是人可行动的失败，绝不是空列表。
-          setState({ phase: 'failed', rows: [] })
+          setState(keepReady({ phase: 'failed', rows: [] }))
           return
         }
         const rows = normalizer.current(Array.isArray(outcome.value) ? outcome.value : [])
@@ -104,7 +142,7 @@ export function useFlyoutList<Row>(options: FlyoutListOptions<Row>): ListState<R
         setState({ phase: 'ready', rows })
       })
       .catch(() => {
-        if (live) setState({ phase: 'failed', rows: [] })
+        if (live) setState(keepReady({ phase: 'failed', rows: [] }))
       })
       .finally(() => {
         window.clearTimeout(timer)
@@ -121,7 +159,7 @@ export function useFlyoutList<Row>(options: FlyoutListOptions<Row>): ListState<R
       window.clearTimeout(timer)
       started.current = false
     }
-  }, [open, active, whenKey, label])
+  }, [open, active, whenKey, label, revision])
 
   return state
 }

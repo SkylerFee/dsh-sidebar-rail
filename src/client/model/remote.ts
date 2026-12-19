@@ -113,6 +113,7 @@ export function normalizeTasks(answer: unknown): TaskRow[] {
       targetKind: readTargetKind(record['target']),
       targetSessionId: readTargetSessionId(record['target']),
       lastDeliveryTargetSessionId: readLastDeliveryTargetSessionId(record['lastDelivery']),
+      lastDeliveredAt: readLastDeliveredAt(record['lastDelivery']),
     })
   }
   return rows
@@ -173,6 +174,52 @@ function readLastDeliveryTargetSessionId(raw: unknown): string | undefined {
 }
 
 /**
+ * 读出最近一次投递被宿主确认落库的时间。
+ *
+ * 来源是 `ScheduleDeliveryReceipt.deliveredAt`（ISO-8601 字符串），宿主用它推进
+ * 任务的 `updatedAt`，也用它给任务列表排序。
+ * @param raw - 原始 `lastDelivery` 字段。
+ * @returns epoch 毫秒；字段缺失或畸形时返回 undefined。
+ */
+function readLastDeliveredAt(raw: unknown): number | undefined {
+  if (raw === null || typeof raw !== 'object') return undefined
+  const value = (raw as Record<string, unknown>)['deliveredAt']
+  if (typeof value !== 'string' || value === '') return undefined
+  const parsed = Date.parse(value)
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+/**
+ * 汇总每个会话最近一次「定时任务投递」的时间。
+ *
+ * 宿主的 `SessionSummary.updatedAt = max(createdAt, lastPromptAt)`，而
+ * `lastPromptAt` 只在 `user/message` 且 `source.kind === 'user'` 时推进；定时
+ * 投递的 `source.kind` 是 `'schedule'`，所以任务跑完会话的 `updatedAt` 并不会变。
+ * 可用的事实是 `ScheduleCatalogEntry.lastDelivery.deliveredAt`：宿主确认投递落库
+ * 的时刻，并带目标会话 id。这里按目标会话取最新值，让排序层用「有效更新时间」
+ * 把刚跑完的任务会话当作最近活动。
+ *
+ * 只作用于投递目标 `lastDelivery.targetSessionId`；`involvedSessionIds` 里创建/
+ * 编辑任务的会话没有收到投递，不参与。暂停/已结束任务若留有 `lastDelivery` 也
+ * 计入——消息确实已在该会话里，和任务是否继续排期无关。
+ * @param tasks - `normalizeTasks` 产出的任务行。
+ * @returns 会话 id → 最近投递时刻（epoch 毫秒）。
+ */
+export function sessionActivityTimes(tasks: readonly TaskRow[] | null | undefined): ReadonlyMap<string, number> {
+  const times = new Map<string, number>()
+  if (!Array.isArray(tasks)) return times
+  for (const task of tasks) {
+    if (task === null || task === undefined || typeof task !== 'object') continue
+    const id = task.lastDeliveryTargetSessionId
+    const at = task.lastDeliveredAt
+    if (typeof id !== 'string' || id === '' || typeof at !== 'number' || !Number.isFinite(at)) continue
+    const previous = times.get(id)
+    if (previous === undefined || at > previous) times.set(id, at)
+  }
+  return times
+}
+
+/**
  * 求一个任务「投递到的会话」。
  *
  * 逐字复刻宿主 `task-record.ts` 的 `taskSessionId`：`kind: 'new'` 的任务每次投递
@@ -219,6 +266,32 @@ export function sessionHasActiveTask(tasks: readonly TaskRow[] | null | undefine
     if (taskInvolvesSession(task, sessionId)) return true
   }
   return false
+}
+
+/** 一个不做任何事的取消订阅句柄；用它避免每次调用都新建闭包。 */
+const NOOP_UNSUBSCRIBE = (): void => {}
+
+/**
+ * 订阅宿主的定时任务变更事件（`schedule/changed`）。
+ *
+ * 事件在任务创建、编辑、删除、投递落库与运行结束时由宿主发出，不带载荷，
+ * 收到后重读 `schedule().catalog()` 即可。`$on` 要求连接处于可交互模式；
+ * 旧宿主没有该能力、或事件注册抛错时退化为不订阅（不影响其余功能）。
+ * @param remote - `ctx.get('remote')` 的根对象。
+ * @param listener - 收到变更通知时调用。
+ * @returns 取消订阅函数；无法订阅时返回空函数。
+ */
+export function subscribeScheduleChanged(remote: unknown, listener: () => void): () => void {
+  if (remote === null || typeof remote !== 'object') return NOOP_UNSUBSCRIBE
+  const on = (remote as { $on?: unknown }).$on
+  if (typeof on !== 'function') return NOOP_UNSUBSCRIBE
+  try {
+    const dispose = (on as (event: string, next: () => void) => unknown).call(remote, 'schedule/changed', listener)
+    return typeof dispose === 'function' ? dispose as () => void : NOOP_UNSUBSCRIBE
+  } catch (error) {
+    console.warn('[dsh-sidebar-rail] schedule change subscription unavailable', error)
+    return NOOP_UNSUBSCRIBE
+  }
 }
 
 /**

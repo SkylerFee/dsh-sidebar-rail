@@ -195,6 +195,8 @@ export interface TaskRow {
   readonly targetSessionId?: string | undefined
   /** 最近一次已确认投递落到的会话；`kind: 'new'` 只能靠它命中。 */
   readonly lastDeliveryTargetSessionId?: string | undefined
+  /** 最近一次投递被宿主确认落库的时间（`lastDelivery.deliveredAt` 的 epoch 毫秒）。 */
+  readonly lastDeliveredAt?: number | undefined
 }
 
 /** 任务行的三个分组；三个键恒存在，空分区仍要渲染标题与空态。 */

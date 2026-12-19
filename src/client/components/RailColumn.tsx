@@ -40,6 +40,7 @@ import {
   normalizePlugins,
   normalizeTasks,
   pickedDirectory,
+  sessionActivityTimes,
   sessionHasActiveTask,
 } from '../model/remote.ts'
 import {
@@ -104,6 +105,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     panels,
     locale,
     scheduleCatalog,
+    scheduleWatch,
     pluginInventory,
     mcpWatch,
     mcpSetEnabled,
@@ -337,6 +339,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     load: scheduleCatalog,
     normalize: normalizeTasks,
     label: 'tasks',
+    watch: scheduleWatch,
   })
   const pluginList = useFlyoutList({
     open,
@@ -345,6 +348,10 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     normalize: normalizePlugins,
     label: 'plugins',
   })
+  // 定时任务每次投递落库时宿主只更新任务记录的 lastDelivery.deliveredAt，
+  // 会话的 SessionSummary.updatedAt 保持不变（它只认用户消息）。把投递时刻
+  // 汇总成「有效更新时间」，排序与相对时间就能在任务触发后自动跟上。
+  const activityTimes = useMemo(() => sessionActivityTimes(taskList.rows), [taskList.rows])
   const mcp = useMcpServers(open, 'mcp', { mcpWatch, mcpSetEnabled }) // MCP 服务器：connectors 推送流，只在该浮层打开时订阅
 
   /**
@@ -499,8 +506,8 @@ export function RailColumn(props: RailColumnProps): ReactNode {
 
   // 派生分区：置顶、普通、最近会话。两种列表策略不同，见 workspaces.ts。
   const sections = useMemo(
-    () => deriveSections(workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses, preferences.sessionSort, preferences.projectScope, preferences.shownWorkspaceIds),
-    [workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses, preferences.sessionSort, preferences.projectScope, preferences.shownWorkspaceIds],
+    () => deriveSections(workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses, preferences.sessionSort, preferences.projectScope, preferences.shownWorkspaceIds, activityTimes),
+    [workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses, preferences.sessionSort, preferences.projectScope, preferences.shownWorkspaceIds, activityTimes],
   )
   // 主视图正在显示的会话，供展开的项目列表使用。读与最近会话区同一个辅助函数，
   // 于是两处标同一行。
@@ -522,8 +529,8 @@ export function RailColumn(props: RailColumnProps): ReactNode {
   const rowsForProject = useCallback((row: WorkspaceRow): readonly ProjectSessionRow[] =>
     // `statuses` 与最近会话区读的是同一份 `useSessionStatus` 快照，于是同一个会话
     // 在两个列表里给出相同的状态标记。
-    projectSessionRows(row.sessionIds, byId, language, archivedIds, shownSessionId, statuses, preferences.sessionSort),
-  [byId, language, archivedIds, shownSessionId, statuses, preferences.sessionSort])
+    projectSessionRows(row.sessionIds, byId, language, archivedIds, shownSessionId, statuses, preferences.sessionSort, activityTimes),
+  [byId, language, archivedIds, shownSessionId, statuses, preferences.sessionSort, activityTimes])
 
   /**
    * 某个会话是否有活跃的定时任务，供行首的时钟标记判定。

@@ -52,6 +52,29 @@ function statusEntryReader(
 }
 
 /**
+ * 一条会话的「有效更新时间」。
+ *
+ * 宿主的 `SessionSummary.updatedAt = max(createdAt, lastPromptAt)`，而 `lastPromptAt`
+ * 只在 `user/message` 且 `source.kind === 'user'` 时推进；定时任务投递的消息
+ * `source.kind === 'schedule'` 不会改它。于是任务跑完后会话的宿主更新时间仍停在
+ * 上一次人工提问上，列表会把它排到很后面，除非自动水位把它顶出来。
+ *
+ * 有效时间取「宿主 updatedAt」与「该会话最近一次定时投递时刻」的较大者：任务
+ * 投递同样是一次真实的新消息，应当让它排到前面并显示「刚刚」。
+ * @param entry - 会话摘要。
+ * @param activityTimes - 由任务目录汇总的会话 id → 最近投递时刻。
+ * @returns epoch 毫秒；都缺失时为 0。
+ */
+function effectiveUpdatedAt(
+  entry: SessionSummaryLike,
+  activityTimes?: ReadonlyMap<string, number> | null,
+): number {
+  const raw = typeof entry.updatedAt === 'number' && Number.isFinite(entry.updatedAt) ? entry.updatedAt : 0
+  const activity = activityTimes === null || activityTimes === undefined ? undefined : activityTimes.get(String(entry.id))
+  return typeof activity === 'number' && Number.isFinite(activity) && activity > raw ? activity : raw
+}
+
+/**
  * 构造项目展开后要显示的会话行。
  *
  * 策略**刻意与「最近会话」区相反**：这份列表回答「这个项目里有什么」，所以
@@ -86,7 +109,10 @@ function statusEntryReader(
  * @param shownSessionId - 主视图正在显示的会话；用于打标记，并决定哪个空白会话保留。
  * @param statuses - `useSessionStatus` 的快照（以 SessionId 为键）；宿主未注入时缺席，
  *   此时退回 `SessionSummary.running`，与最近会话区同一兜底。
- * @returns 行数组：不排序，除子代理、非当前的空白会话外不过滤；缺摘要的成员被丢弃，
+ * @param sort - 会话排序规则，默认按更新时间倒序（最新在前）。
+ * @param activityTimes - 会话 id → 最近定时投递时刻；用于修正定时任务会话的
+ *   有效更新时间（见 `effectiveUpdatedAt`）。
+ * @returns 行数组：除子代理、非当前的空白会话外不过滤；缺摘要的成员被丢弃，
  *   因此长度可能小于传入的成员数（空项目返回零行，由渲染层显示空态）。
  */
 export function projectSessionRows(
@@ -97,6 +123,7 @@ export function projectSessionRows(
   shownSessionId?: SessionId | undefined,
   statuses?: SessionStatusSnapshotLike | null | undefined,
   sort: SessionSortOrder = DEFAULT_SESSION_SORT,
+  activityTimes?: ReadonlyMap<string, number> | null | undefined,
 ): ProjectSessionRow[] {
   if (!Array.isArray(sessionIds)) return []
   const summaries = byId !== null && byId !== undefined && typeof byId === 'object' ? byId : {}
@@ -124,11 +151,12 @@ export function projectSessionRows(
     if (entry.origin === 'subagent') continue
     // 宿主规则二：空白会话里只有当前那一个可见（spec-0.5.1 §3）。
     if (entry.blank === true && id !== shownSessionId) continue
+    const updatedAt = effectiveUpdatedAt(entry, activityTimes)
     rows.push({
       id,
       title: entryDisplayTitle(entry, id),
-      meta: relativeTime(entry.updatedAt, language),
-      updatedAt: typeof entry.updatedAt === 'number' && Number.isFinite(entry.updatedAt) ? entry.updatedAt : 0,
+      meta: relativeTime(updatedAt, language),
+      updatedAt,
       archived: archived.has(id),
       current: id === shownSessionId,
       // 与最近会话行同一判定：宿主状态快照优先，缺席时退回 summary.running。
@@ -344,6 +372,8 @@ export function projectStatusOf(
  * @param sort - 会话排序规则，默认按更新时间倒序（最新在前）。
  * @param projectScope - `all`（默认）展示全部项目；`selected` 只展示 `shownIds` 里的项目。
  * @param shownIds - `projectScope === 'selected'` 时选中的工作区 id。
+ * @param activityTimes - 会话 id → 最近定时投递时刻；用于修正定时任务会话的
+ *   有效更新时间（见 `effectiveUpdatedAt`）。
  * @returns 置顶行、普通行与最近会话行。每条最近行都带 `status`，
  *   让渲染层画出宿主的状态标记。最近行**不截条数**：全部返回，分页由渲染层的
  *   水位决定（spec-0.5.1 §4）。
@@ -359,6 +389,7 @@ export function deriveSections(
   sort: SessionSortOrder = DEFAULT_SESSION_SORT,
   projectScope: ProjectScope = 'all',
   shownIds?: readonly string[] | null | undefined,
+  activityTimes?: ReadonlyMap<string, number> | null | undefined,
 ): RailSections {
   const list = Array.isArray(items) ? items : []
   const pinnedRank = new Map<string, number>(
@@ -408,11 +439,12 @@ export function deriveSections(
     if (entry.blank === true && entry.id !== shownSessionId) continue
     if (archived.has(entry.id)) continue
     if (hiddenSessionIds.has(entry.id)) continue
+    const updatedAt = effectiveUpdatedAt(entry, activityTimes)
     recentRows.push({
       id: entry.id,
       title: entryDisplayTitle(entry, entry.id),
-      meta: relativeTime(entry.updatedAt, language),
-      updatedAt: typeof entry.updatedAt === 'number' && Number.isFinite(entry.updatedAt) ? entry.updatedAt : 0,
+      meta: relativeTime(updatedAt, language),
+      updatedAt,
       active: entry.id === shownSessionId,
       // 渲染层据此画状态标记；`idle` 什么都不画。
       status: sessionStatusOf(entry, statusOf(entry.id)),

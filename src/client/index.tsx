@@ -22,7 +22,7 @@ import { accountClientMetadata, clientBuildVersion, withAccountExtras, accountSe
 import { resolveLocaleId } from './model/formatting.ts'
 import { REMOTE_TIMEOUT_MS } from './model/constants.ts'
 import { pickDirectoryWithDesktopFallback } from './model/directory-picker.ts'
-import { listPluginBundles } from './model/remote.ts'
+import { listPluginBundles, subscribeScheduleChanged } from './model/remote.ts'
 import { en, zh } from './locales.ts'
 import styles from './styles.css'
 import type { AccountSeatWithExtras } from './model/types.ts'
@@ -116,6 +116,13 @@ function buildInjectFace(ctx: ClientContext): Record<string, unknown> {
       if (remote === null || typeof remote !== 'object') return null
       const catalog = (remote as { catalog?: unknown }).catalog
       return typeof catalog === 'function' ? (catalog as () => Promise<unknown>).call(remote) : null
+    },
+    // 定时任务变更：宿主 `schedule/changed` 事件在投递落库、编辑与删除后发出，
+    // 订阅后重读目录。`remote.$on` 需要可交互连接；没有就退化为不订阅，
+    // 列表仍按原路径在浮层打开时读取一次。
+    scheduleWatch: (listener: () => void): (() => void) => {
+      const remote = ctx.get('remote')
+      return subscribeScheduleChanged(remote, listener)
     },
     // 图标轨列出人安装并启用的东西，因此读 bundle 列表而不是 Loader inventory：
     // 只有 bundle 带 `official`，那正是分开宿主自带插件与用户插件的字段

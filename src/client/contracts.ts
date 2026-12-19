@@ -44,6 +44,14 @@ export interface RailInjectFace {
   locale: ObservableSource<{ readonly active: string }>
   /** 读取定时任务目录；服务缺席时 resolve null。 */
   scheduleCatalog(): Promise<unknown>
+  /**
+   * 订阅宿主的定时任务变更事件（`remote.$on('schedule/changed')`）。
+   *
+   * 任务投递、编辑与删除后触发；订阅方据此重读任务目录。无法订阅时返回空清理函数。
+   * @param listener - 收到变更通知时调用。
+   * @returns 取消订阅的函数。
+   */
+  scheduleWatch(listener: () => void): () => void
   /** 读取 bundle 列表；服务缺席时 resolve null。 */
   pluginInventory(): Promise<unknown>
   /** 读取账号座位（登录态、头像、余额与链接）。 */

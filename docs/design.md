@@ -158,7 +158,7 @@ transform: translateX(-100%);
 | 轨道显隐 | 12px 热区或轨内焦点唤出；在图标间移动只关闭或切换浮层，导航动作同时收起轨道 | 收起定时器及窗口 `pointermove` 监听随组件清理 |
 | Escape | `open !== null` 时挂 `window` keydown，关闭浮层 | effect cleanup 摘除监听 |
 | 键盘进入 | 顶部功能图标上按 `↓` / `→`，打开浮层并聚焦首个按钮；浮层内 Escape 关闭并返回触发图标 | 焦点只移到当前浮层节点 |
-| 定时任务 / 插件数据 | 每次打开拉取（`idle → loading → ready/failed`），5s 超时或服务不可用进入失败态；Promise resolve 后仍判断 `RemoteResult.ok`。任务列表在**任务浮层与工作区浮层**都会加载：后者的用途是给会话行标定时任务时钟（`useFlyoutList` 的 `when: ['tasks', 'workspace']`），两个入口共用同一份状态，只取一次 | `live` 标记隔离过期结果，清理超时并重置请求标记，切回入口可重试 |
+| 定时任务 / 插件数据 | 每次打开拉取（`idle → loading → ready/failed`），5s 超时或服务不可用进入失败态；Promise resolve 后仍判断 `RemoteResult.ok`。任务列表在**任务浮层与工作区浮层**都会加载：后者的用途是给会话行标定时任务时钟（`useFlyoutList` 的 `when: ['tasks', 'workspace']`），两个入口共用同一份状态，只取一次。订阅 `remote.$on('schedule/changed')`：投递落库、编辑与删除后静默重读（保留已就绪的行，不闪回 loading），任务触发后排序随之更新；订阅不可用时退化为只在打开时读一次 | `live` 标记隔离过期结果，清理超时并重置请求标记，切回入口可重试；`$on` 返回的清理函数在关闭浮层或卸载时调用 |
 | 账号数据 | 组件挂载后读取登录态；登录时并行读取 profile 与余额，各自保留失败占位。**按 PRD 非目标，不订阅 `account/watch`**，挂载期间切换登录态不会自动刷新，完整信息以宿主账号页为准 | 清理后忽略晚到结果 |
 | 槽注册与订阅 | `ctx.effect(...)` 包裹 overlay 注册、locale 字典、panel 条目订阅、locale 订阅 | effect dispose 自动回收 |
 | 样式 | `<style data-dsh-sidebar-rail>` 注入 `head` | 卸载时 `style.remove()` |
@@ -177,7 +177,7 @@ transform: translateX(-100%);
 | 归档会话 | `useWorkspaces(state => state.archivedSessionIds)` |
 | 当前面板 | `usePanelInfo(info => info.activePanelId)` |
 | 其他面板条目 | `ctx.slots.entriesOfSlot('sidebar.panellist')` + `ctx.slots.subscribe`（只读别人声明的槽，不注册、不声明） |
-| 定时任务 | `ctx.get('remote.schedule')?.catalog()`（可选，失败降级）。打开任务浮层或工作区浮层时各取一次；归一化时额外读出 `involvedSessionIds` / `target` / `lastDelivery.targetSessionId` / `status`，供会话行的时钟标记判定，**不新增远程调用** |
+| 定时任务 | `ctx.get('remote.schedule')?.catalog()`（可选，失败降级）。打开任务浮层或工作区浮层时各取一次，并订阅 `schedule/changed` 在变化时重读；归一化时额外读出 `involvedSessionIds` / `target` / `lastDelivery.targetSessionId` / `lastDelivery.deliveredAt` / `status`，供会话行的时钟标记与**有效更新时间**判定，**不新增远程调用** |
 | 插件 | `ctx.get('remote.pluginManager')?.listBundles()`（可选）。用 bundle 列表而非 `pluginInventory/list`：只有它带 `official` 与 `availability`，这是宿主区分「自带 / 用户安装」的结构化依据 |
 | 账号头像与余额 | `remote.account.getState()` 判登录态；登录后用 `getProfile(metadata)` 与 `getBalance(metadata)` 读取头像、主钱包和赠金钱包；元数据版本取自 `__DSH_BOOT__.release.version` |
 | 账号链接 | 宿主账号状态提供的用量及充值地址，只接受绝对 http(s) 链接，使用新窗口打开 |
@@ -195,9 +195,11 @@ transform: translateX(-100%);
 | --- | --- | --- |
 | 置顶项目 | 命中 `pinnedWorkspaceIds` 的工作区 | 置顶顺序（最近置顶在前） |
 | 项目 | 默认全部工作区；`projectScope: 'selected'` 时只含 `shownWorkspaceIds` 选中的项目 | 宿主返回顺序；展开后的会话按设置页排序规则 |
-| 最近会话 | 未归档、非子代理的会话；空白会话只保留当前那一个；`selected` 范围下未选中项目的成员不进入（默认 `all` 全部进入） | 由设置页的会话排序规则决定（默认按 `updatedAt` 倒序，最新在前；可选正序或标题字母序）；分页显示：默认 `recentCount` 条（默认 10，1–100），注意力行自动突破水位，点「显示更多」再 +`recentCount` |
+| 最近会话 | 未归档、非子代理的会话；空白会话只保留当前那一个；`selected` 范围下未选中项目的成员不进入（默认 `all` 全部进入） | 由设置页的会话排序规则决定（默认按**有效更新时间**倒序，最新在前；可选正序或标题字母序）；分页显示：默认 `recentCount` 条（默认 10，1–100），注意力行自动突破水位，点「显示更多」再 +`recentCount` |
 
 项目展开列表与它共享两条规则：**子代理会话一律不渲染**（宿主 `sessionVisible` 对所有工作区成员生效），**状态标记同源同判定**；注意力水位同样按「运行中 / 有待操作 / 已完成未读 / 当前会话」自动突破。标记实际渲染在行尾，见 §15 的既有勘误。
+
+**有效更新时间**（`effectiveUpdatedAt`）：宿主的 `SessionSummary.updatedAt = max(createdAt, lastPromptAt)`，而 `lastPromptAt` 只在 `user/message` 且 `source.kind === 'user'` 时推进——定时任务投递的 `source.kind` 是 `'schedule'`，所以任务跑完后会话的 `updatedAt` 不变。插件改为取 `max(summary.updatedAt, 任务 lastDelivery.deliveredAt)`（按 `lastDelivery.targetSessionId` 归到该会话，多个任务取最新）；相对时间与排序都用这个有效值，因此任务每触发一次，目标会话就按「更新时间」规则正常排到前面。`involvedSessionIds` 里仅创建/编辑任务的会话没有收到投递，不参与；暂停/已结束任务留下的投递记录仍然计入。
 
 **项目行自身也带状态标记**（`projectStatusOf`）：取该项目旗下会话里最值得注意的那一个（优先级表 `STATUS_MARK_RANK`：待操作 3 > 运行中 2 > 已完成未读 1 > 空闲 0），归档会话不参与；全部空闲时 `idle` 不画任何东西。宿主在项目层级不聚合状态（`GroupNode` 只有 `containsCurrent`，项目行也不画点），因此这一格是本插件新增的能力，视觉上复用会话行同一套点/环。折叠的项目同样参与——收起时正是「扫一眼有没有事」的场合。
 
