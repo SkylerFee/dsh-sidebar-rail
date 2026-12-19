@@ -151,9 +151,10 @@ export function RailColumn(props: RailColumnProps): ReactNode {
   const panelEntries = useObservable(panels, (entries) => entries)
   const language = useObservable(locale, (snapshot) => snapshot.active)
 
-  // 偏好（置顶、项目展示范围、默认条数、会话排序）由设置页与轨共享同一份快照。
+  // 偏好（置顶、项目展示范围、默认条数、会话排序、入口可见性）由设置页与轨共享同一份快照。
   const preferences = useRailPreferences()
   const pins = preferences.pinnedWorkspaceIds
+  const hiddenEntryIds = preferences.hiddenEntryIds
   const flyout = useFlyout(undefined, preferences.recentCount)
   const {
     open,
@@ -352,7 +353,8 @@ export function RailColumn(props: RailColumnProps): ReactNode {
   // 会话的 SessionSummary.updatedAt 保持不变（它只认用户消息）。把投递时刻
   // 汇总成「有效更新时间」，排序与相对时间就能在任务触发后自动跟上。
   const activityTimes = useMemo(() => sessionActivityTimes(taskList.rows), [taskList.rows])
-  const mcp = useMcpServers(open, 'mcp', { mcpWatch, mcpSetEnabled }) // MCP 服务器：connectors 推送流，只在该浮层打开时订阅
+  // MCP 服务器：connectors 推送流，只在该浮层打开时订阅；入口被隐藏时不订阅。
+  const mcp = useMcpServers(open === 'mcp' && !hiddenEntryIds.includes('mcp') ? open : null, 'mcp', { mcpWatch, mcpSetEnabled })
 
   /**
    * 切换一个工作区的置顶并持久化新的顺序。
@@ -504,6 +506,13 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     },
   })
 
+  // 设置页隐藏了当前打开的入口时（例如只剩「工作区」），立刻关掉它的浮层：
+  // 入口已不在轨上，继续留着浮层就成了无主的面板。
+  useEffect(() => {
+    if (open === null || open === 'workspace') return
+    if (hiddenEntryIds.includes(open)) dismiss()
+  }, [open, hiddenEntryIds, dismiss])
+
   // 派生分区：置顶、普通、最近会话。两种列表策略不同，见 workspaces.ts。
   const sections = useMemo(
     () => deriveSections(workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses, preferences.sessionSort, preferences.projectScope, preferences.shownWorkspaceIds, activityTimes),
@@ -582,7 +591,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         shell,
       })
     }
-    if (open === 'tasks') {
+    if (open === 'tasks' && !hiddenEntryIds.includes('tasks')) {
       return h(TasksFlyout, {
         t,
         toggleSection,
@@ -593,7 +602,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         shell,
       })
     }
-    if (open === 'plugins') {
+    if (open === 'plugins' && !hiddenEntryIds.includes('plugins')) {
       return h(PluginsFlyout, {
         t,
         toggleSection,
@@ -604,7 +613,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         shell,
       })
     }
-    if (open === 'mcp') {
+    if (open === 'mcp' && !hiddenEntryIds.includes('mcp')) {
       return h(McpFlyout, {
         t,
         toggleSection,
@@ -615,7 +624,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         shell,
       })
     }
-    if (open === 'more') {
+    if (open === 'more' && !hiddenEntryIds.includes('more')) {
       return h(MoreFlyout, {
         t,
         panels: panelEntries,
@@ -624,7 +633,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         shell,
       })
     }
-    if (open === 'account') {
+    if (open === 'account' && !hiddenEntryIds.includes('account')) {
       return h(AccountFlyout, {
         t,
         seat: accountSeat,
@@ -643,6 +652,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     open,
     activePanelId,
     accountSeat,
+    hiddenEntryIds,
     revealed,
     onScheduleOpen: scheduleOpen,
     onCancelClose: cancelClose,

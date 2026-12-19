@@ -15,13 +15,13 @@
 import { useCallback, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
 import { CLOSE_DELAY_MS, OPEN_DELAY_MS, PAGE_SIZE } from '../model/constants.ts'
-import type { FoldedSections } from '../model/types.ts'
+import type { FoldedSections, RailEntryId } from '../model/types.ts'
 import { DEFAULT_FLYOUT_ANCHOR, flyoutAnchorFrom } from '../model/geometry.ts'
 import type { FlyoutAnchor, TriggerRectLike } from '../model/geometry.ts'
 import { readExpandedProjectIds, writeExpandedProjectIds } from '../preferences.ts'
 
-/** 可打开的浮层 id。 */
-export type FlyoutKind = 'workspace' | 'tasks' | 'plugins' | 'mcp' | 'more' | 'account'
+/** 可打开的浮层 id（与侧栏入口 id 同集合）。 */
+export type FlyoutKind = RailEntryId
 
 /**
  * 浮层默认锚点：拿不到按钮矩形时的兜底。

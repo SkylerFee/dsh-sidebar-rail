@@ -148,6 +148,13 @@ enabled === true && official !== true && installed !== false && availability !==
 - **官方 / 自定义**：宿主 `inherited` 为 `true` 的行来自 bundle 等组合层，标「官方」；为 `false` 的行由 profile 补丁添加，标「自定义」。
 - **边界**：`remote.connectors` 非宿主公开契约（owner-only，UI 插件自己挂载的命名空间）；缺席/超时/失败都落可见失败态，并从浮层提供「打开面板」回到宿主连接器页。ADR-0005 第 6 条是它的唯一例外记录。
 
+## 侧栏入口展示 rail entry visibility
+
+设置页「侧栏展示的图标」用 `hiddenEntryIds`（`dsh.sidebar-rail.v1`）记录被隐藏的非工作区入口：`tasks`（定时任务）、`plugins`（插件）、`mcp`（MCP 服务）、`more`（更多）、`account`（账号与设置）。
+
+- 默认空数组＝全部展示；**`workspace`（工作区）始终展示，不能隐藏**。
+- 隐藏只影响图标轨上的入口按钮；该入口正开着的浮层会立即关闭，其余入口顺序不变。工作区浮层里的行内标记（例如任务时钟）不受影响。
+- 隐藏列表可一键恢复（清空 `hiddenEntryIds`），不影响项目范围、排序、置顶等其它偏好。
 ## 有效更新时间 effective update time
 
 `max(SessionSummary.updatedAt, 该会话最近一次任务投递时刻 lastDelivery.deliveredAt)`。

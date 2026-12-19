@@ -108,6 +108,10 @@ export const zh = {
   'settings.projectsEmpty': '还没有工作区',
   'settings.projectsUnavailable': '当前宿主没有提供工作区列表',
   'settings.showLabel': '在侧栏展示 {name}',
+  'settings.entriesLabel': '侧栏展示的图标',
+  'settings.entriesHint': '默认展示除工作区外的全部图标；关闭后该入口从图标轨隐藏，工作区始终展示。',
+  'settings.entriesShowAll': '全部显示',
+  'settings.entryHiddenHint': '已从侧栏隐藏',
   'settings.savedHint': '修改立即保存到本插件偏好，无需重启宿主。',
   'settings.fallbackText': '侧栏图标轨设置不可用',
 } as const
@@ -215,6 +219,10 @@ export const en: Record<MessageKey, string> = {
   'settings.projectsEmpty': 'No workspaces yet',
   'settings.projectsUnavailable': 'This host does not provide a workspace list',
   'settings.showLabel': 'Show {name} in the rail',
+  'settings.entriesLabel': 'Icons shown in the rail',
+  'settings.entriesHint': 'All non-workspace icons show by default. Turn one off to hide it from the rail; Workspaces always shows.',
+  'settings.entriesShowAll': 'Show all',
+  'settings.entryHiddenHint': 'Hidden from the rail',
   'settings.savedHint': 'Changes save to this plugin\'s preferences immediately; no host restart needed.',
   'settings.fallbackText': 'Sidebar rail settings unavailable',
 }

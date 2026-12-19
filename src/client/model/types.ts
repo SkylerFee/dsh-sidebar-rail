@@ -117,6 +117,14 @@ export type SessionSortOrder = 'updated-desc' | 'updated-asc' | 'title-asc'
  */
 export type ProjectScope = 'all' | 'selected'
 
+/**
+ * 侧栏图标轨上的入口 id，与 {@link FlyoutKind} 同集合。
+ *
+ * - `workspace`：工作区（始终显示，不可隐藏）；
+ * - 其余入口可在设置页逐个关闭显示。
+ */
+export type RailEntryId = 'workspace' | 'tasks' | 'plugins' | 'mcp' | 'more' | 'account'
+
 
 /** 一个工作区行（置顶区与普通区共用）。 */
 export interface WorkspaceRow {

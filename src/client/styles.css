@@ -394,9 +394,9 @@
   background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; }
 .dsr-settings-select:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
 .dsr-settings-project-list { display:flex; flex-direction:column; min-width:0; }
-.dsr-settings-project { display:flex; align-items:center; gap:12px; min-height:48px;
-  padding:8px 0; border-top:0.5px solid var(--dsw-alias-border-l2); }
-.dsr-settings-row-top + .dsr-settings-project { border-top:none; }
+.dsr-settings-project { display:flex; align-items:center; gap:12px; min-height:48px; padding:8px 0; }
+.dsr-settings-project + .dsr-settings-project { border-top:0.5px solid var(--dsw-alias-border-l2); }
+.dsr-settings-row + .dsr-settings-project { border-top:none; }
 .dsr-settings-project:last-child { padding-bottom:0; }
 .dsr-settings-project-main { display:flex; flex-direction:column; gap:1px; min-width:0; flex:1 1 auto; }
 .dsr-settings-project-title-row { display:flex; align-items:center; gap:6px; min-width:0; }

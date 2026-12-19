@@ -10,7 +10,7 @@ import {
   MAX_RECENT_COUNT,
   MIN_RECENT_COUNT,
 } from './constants.ts'
-import type { ProjectScope, SessionSortOrder } from './types.ts'
+import type { ProjectScope, RailEntryId, SessionSortOrder } from './types.ts'
 
 /** 存储归一化后的完整偏好。 */
 export interface RailPreferences {
@@ -26,7 +26,22 @@ export interface RailPreferences {
   readonly pinnedWorkspaceIds: readonly string[]
   /** 展开中的项目工作区 id。 */
   readonly expandedProjectIds: readonly string[]
+  /** 不在侧栏展示的非工作区入口 id；默认空（全部展示）。 `workspace` 始终显示。 */
+  readonly hiddenEntryIds: readonly RailEntryId[]
 }
+
+/** 侧栏入口的固定显示顺序（设置页与测试共用）。 */
+export const RAIL_ENTRY_IDS: readonly RailEntryId[] = [
+  'workspace',
+  'tasks',
+  'plugins',
+  'mcp',
+  'more',
+  'account',
+]
+
+/** 可通过设置隐藏的入口：`workspace` 是核心入口，始终展示。 */
+export const CONFIGURABLE_RAIL_ENTRY_IDS: readonly RailEntryId[] = RAIL_ENTRY_IDS.filter((id) => id !== 'workspace') as RailEntryId[]
 
 /** 默认会话排序：按更新时间倒序（最新在前）。 */
 export const DEFAULT_SESSION_SORT: SessionSortOrder = 'updated-desc'
@@ -42,6 +57,7 @@ export const DEFAULT_RAIL_PREFERENCES: RailPreferences = {
   shownWorkspaceIds: [],
   pinnedWorkspaceIds: [],
   expandedProjectIds: [],
+  hiddenEntryIds: [],
 }
 
 /** 存储中可能出现的未知/畸形原始对象。 */
@@ -81,6 +97,37 @@ export function normalizeProjectScope(value: unknown): ProjectScope {
 }
 
 /**
+ * 归一化「隐藏的侧栏入口」：只接受可配置的入口 id，去重并保持顺序。
+ *
+ * `workspace` 永远不能隐藏；未知 id 直接丢弃（旧版本或手改的脏数据不能
+ * 让入口意外消失）。
+ * @param value - 存储或输入里的原始值。
+ * @returns 可安全传给渲染层的入口 id 列表。
+ */
+export function normalizeRailEntryIds(value: unknown): readonly RailEntryId[] {
+  if (!Array.isArray(value)) return []
+  const out: RailEntryId[] = []
+  const seen = new Set<string>()
+  for (const entry of value) {
+    if (typeof entry !== 'string' || seen.has(entry)) continue
+    if (!CONFIGURABLE_RAIL_ENTRY_IDS.includes(entry as RailEntryId)) continue
+    seen.add(entry)
+    out.push(entry as RailEntryId)
+  }
+  return out
+}
+
+/**
+ * 判断一个入口是否应隐藏：`workspace` 永远展示。
+ * @param id - 入口 id。
+ * @param hiddenEntryIds - 偏好里记录的隐藏入口。
+ * @returns 应隐藏时为 true。
+ */
+export function isRailEntryHidden(id: RailEntryId, hiddenEntryIds: readonly RailEntryId[]): boolean {
+  return id !== 'workspace' && hiddenEntryIds.includes(id)
+}
+
+/**
  * 归一化工作区 id 列表：只保留非空字符串、去重并保持顺序。
  * @param value - 存储或输入里的原始值。
  * @returns 可安全传给渲染层的只读数组。
@@ -114,6 +161,7 @@ export function normalizePreferences(raw: unknown): RailPreferences {
     shownWorkspaceIds: normalizeWorkspaceIds(record.shownWorkspaceIds),
     pinnedWorkspaceIds: normalizeWorkspaceIds(record.pinnedWorkspaceIds),
     expandedProjectIds: normalizeWorkspaceIds(record.expandedProjectIds),
+    hiddenEntryIds: normalizeRailEntryIds(record.hiddenEntryIds),
   }
 }
 

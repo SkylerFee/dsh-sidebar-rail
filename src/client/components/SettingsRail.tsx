@@ -12,7 +12,7 @@ import { Boundary, Switch } from './primitives.tsx'
 import { rawKeyTranslator, type Translate } from '../locales.ts'
 import { useRailPreferences } from '../hooks/use-rail-preferences.ts'
 import { MAX_RECENT_COUNT, MIN_RECENT_COUNT } from '../model/constants.ts'
-import { normalizeSessionSort } from '../model/preferences.ts'
+import { CONFIGURABLE_RAIL_ENTRY_IDS, isRailEntryHidden, normalizeSessionSort } from '../model/preferences.ts'
 import { shortPath } from '../model/formatting.ts'
 import {
   clearShownWorkspaces,
@@ -21,9 +21,11 @@ import {
   setRecentCount,
   setSessionSort,
   setWorkspaceShown,
+  setRailEntryShown,
+  showAllRailEntries,
 } from '../preferences.ts'
 import type { SnapshotSelectorHook } from '../contracts.ts'
-import type { WorkspaceViewLike } from '../model/types.ts'
+import type { RailEntryId, WorkspaceViewLike } from '../model/types.ts'
 
 /** 设置页读取到的宿主工作区快照最小面（标准 `useWorkspaces`）。 */
 export interface WorkspaceListSnapshotLike {
@@ -36,6 +38,16 @@ export interface SettingsRailProps {
   readonly t?: Translate | undefined
   /** 宿主标准 `useWorkspaces`（设置分区标准 prop）；旧宿主缺失时退化为空列表。 */
   readonly useWorkspaces?: SnapshotSelectorHook<WorkspaceListSnapshotLike> | undefined
+}
+
+/** 侧栏入口在设置页展示的名称（与轨上的按钮标签同源）。 */
+const ENTRY_LABEL_KEYS: Record<RailEntryId, 'rail.workspace' | 'rail.tasks' | 'rail.plugins' | 'rail.mcp' | 'rail.more' | 'rail.account'> = {
+  workspace: 'rail.workspace',
+  tasks: 'rail.tasks',
+  plugins: 'rail.plugins',
+  mcp: 'rail.mcp',
+  more: 'rail.more',
+  account: 'rail.account',
 }
 
 /** 工作区列表为空时使用的稳定快照。 */
@@ -148,6 +160,7 @@ function SettingsRailBody(props: SettingsRailProps): ReactNode {
   const allIds = items.map((item) => String(item.workspaceId))
   const scope = preferences.projectScope
   const selected = new Set<string>(preferences.shownWorkspaceIds.map(String))
+  const hiddenEntries = preferences.hiddenEntryIds
 
   const body = items.length === 0
     ? h('p', { className: 'dsr-settings-hint' }, workspacesAvailable ? t('settings.projectsEmpty') : t('settings.projectsUnavailable'))
@@ -230,6 +243,38 @@ function SettingsRailBody(props: SettingsRailProps): ReactNode {
           : null,
         body,
       ] : [])),
+    h('div', { className: 'dsr-settings-card' },
+      h('div', { className: 'dsr-settings-row dsr-settings-row-top' },
+        h('div', { className: 'dsr-settings-row-main' },
+          h('div', { className: 'dsr-settings-row-label' }, t('settings.entriesLabel')),
+          h('div', { className: 'dsr-settings-row-hint' }, t('settings.entriesHint'))),
+        hiddenEntries.length > 0
+          ? h('button', {
+            type: 'button',
+            className: 'dsr-settings-text-btn',
+            onClick: () => showAllRailEntries(),
+          }, t('settings.entriesShowAll'))
+          : null),
+      h('div', { className: 'dsr-settings-project-list' },
+        CONFIGURABLE_RAIL_ENTRY_IDS.map((id) => {
+          const label = t(ENTRY_LABEL_KEYS[id])
+          const isHidden = isRailEntryHidden(id, hiddenEntries)
+          return h('div', { key: `entry-${id}`, className: 'dsr-settings-project' },
+            h('div', { className: 'dsr-settings-project-main' },
+              h('div', { className: 'dsr-settings-project-title-row' },
+                h('span', { className: 'dsr-settings-project-title' }, label)),
+              isHidden
+                ? h('div', { className: 'dsr-settings-project-path' }, t('settings.entryHiddenHint'))
+                : null),
+            h(Switch, {
+              checked: !isHidden,
+              label: t('settings.showLabel', { name: label }),
+              dataId: `entry-${id}`,
+              onChange: (nextVisible: boolean) => {
+                setRailEntryShown(id, nextVisible)
+              },
+            }))
+        }))),
     h('p', { className: 'dsr-settings-note' }, t('settings.savedHint')))
 }
 

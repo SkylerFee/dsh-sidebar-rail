@@ -1,8 +1,8 @@
 /**
- * 偏好读写（置顶项目、展开项目、默认展示条数、会话排序与项目范围）。
+ * 偏好读写（置顶项目、展开项目、默认展示条数、会话排序、项目范围与侧栏入口）。
  *
  * 存储保存 `pinnedWorkspaceIds`、`expandedProjectIds`、`recentCount`、
- * `sessionSort`、`projectScope` 与 `shownWorkspaceIds`（键 `dsh.sidebar-rail.v1`）；**分区
+ * `sessionSort`、`projectScope`、`shownWorkspaceIds` 与 `hiddenEntryIds`（键 `dsh.sidebar-rail.v1`）；**分区
  * 收起状态与列表水位都不落盘**（spec-0.5.0 §4.2、spec-0.5.1 §4）。
  *
  * 每次写入都是「先重读、再合并」，因此一个字段的写入不会覆盖另一个字段。
@@ -10,7 +10,7 @@
  */
 import { STORE_KEY } from './model/constants.ts'
 import { DEFAULT_RAIL_PREFERENCES, normalizePreferences, type RailPreferences } from './model/preferences.ts'
-import type { ProjectScope, SessionSortOrder } from './model/types.ts'
+import type { ProjectScope, RailEntryId, SessionSortOrder } from './model/types.ts'
 
 /**
  * 持久化的插件状态。
@@ -30,6 +30,8 @@ export interface StoredRailState {
   readonly projectScope?: ProjectScope | undefined
   /** `projectScope === 'selected'` 时侧栏展示的工作区 id。 */
   readonly shownWorkspaceIds?: readonly string[] | undefined
+  /** 不在侧栏展示的非工作区入口 id；缺失时全部展示。 */
+  readonly hiddenEntryIds?: readonly RailEntryId[] | undefined
 }
 
 /**
@@ -123,6 +125,30 @@ export function selectAllWorkspaces(allWorkspaceIds: readonly string[]): readonl
 /** 清空已选项目（「指定项目」下没有任何项目展示）。 */
 export function clearShownWorkspaces(): readonly string[] {
   writeStore({ shownWorkspaceIds: [] })
+  return []
+}
+
+/**
+ * 设置一个侧栏入口是否在图标轨上展示，写盘并返回新的隐藏列表。
+ *
+ * `workspace` 始终展示，不能隐藏——传入它会被忽略且不改写存储。
+ * @param id - 入口 id。
+ * @param shown - true 表示展示，false 表示隐藏。
+ * @returns 更新后的隐藏入口列表（去重、保序）。
+ */
+export function setRailEntryShown(id: RailEntryId, shown: boolean): readonly RailEntryId[] {
+  const current = normalizePreferences(readStore()).hiddenEntryIds
+  if (id === 'workspace') return current
+  const next = shown
+    ? current.filter((entry) => entry !== id)
+    : (current.includes(id) ? current : [...current, id])
+  writeStore({ hiddenEntryIds: next })
+  return next
+}
+
+/** 恢复全部侧栏入口的展示（清空隐藏列表）。 */
+export function showAllRailEntries(): readonly RailEntryId[] {
+  writeStore({ hiddenEntryIds: [] })
   return []
 }
 

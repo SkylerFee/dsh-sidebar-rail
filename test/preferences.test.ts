@@ -9,8 +9,12 @@ import assert from 'node:assert/strict'
 import {
   DEFAULT_RAIL_PREFERENCES,
   normalizePreferences,
+  CONFIGURABLE_RAIL_ENTRY_IDS,
+  RAIL_ENTRY_IDS,
+  isRailEntryHidden,
   isWorkspaceShown,
   normalizeProjectScope,
+  normalizeRailEntryIds,
   normalizeRecentCount,
   normalizeSessionSort,
   normalizeWorkspaceIds,
@@ -24,8 +28,10 @@ import {
   selectAllWorkspaces,
   setProjectScope,
   setRecentCount,
+  setRailEntryShown,
   setSessionSort,
   setWorkspaceShown,
+  showAllRailEntries,
   writeStore,
 } from '../src/client/preferences.ts'
 
@@ -197,4 +203,41 @@ test('deriveSections: session sort applies to recent rows and project rows', () 
   assert.deepEqual(asc.recentRows.map((r) => r.id), ['s2', 's3', 's1'])
   const ascProject = projectSessionRows(['s2', 's1', 's3'], sessions.byId, 'en', [], undefined, undefined, 'updated-asc')
   assert.deepEqual(ascProject.map((r) => r.id), ['s2', 's3', 's1'])
+})
+
+test('rail entries: workspace is fixed; only the other five entries are configurable', () => {
+  assert.deepEqual(RAIL_ENTRY_IDS, ['workspace', 'tasks', 'plugins', 'mcp', 'more', 'account'])
+  assert.deepEqual(CONFIGURABLE_RAIL_ENTRY_IDS, ['tasks', 'plugins', 'mcp', 'more', 'account'])
+  assert.equal(isRailEntryHidden('workspace', ['workspace']), false, 'workspace can never be hidden')
+  assert.equal(isRailEntryHidden('tasks', []), false)
+  assert.equal(isRailEntryHidden('tasks', ['tasks']), true)
+})
+
+test('normalizeRailEntryIds: keeps known configurable ids, drops workspace, duplicates and junk', () => {
+  assert.deepEqual(normalizeRailEntryIds(['tasks', 'tasks', 'workspace', 'mcp', 'bogus', 42, '', null]), ['tasks', 'mcp'])
+  assert.deepEqual(normalizeRailEntryIds('tasks'), [])
+  assert.deepEqual(normalizeRailEntryIds(undefined), [])
+  assert.equal(DEFAULT_RAIL_PREFERENCES.hiddenEntryIds.length, 0, 'all entries show by default')
+  assert.deepEqual(normalizePreferences({ hiddenEntryIds: ['more', 'workspace'] }).hiddenEntryIds, ['more'])
+})
+
+test('rail entry setters: hide, show and restore all persist with merge semantics', () => {
+  const { data } = installStorage()
+  assert.deepEqual(setRailEntryShown('tasks', false), ['tasks'])
+  assert.deepEqual(setRailEntryShown('account', false), ['tasks', 'account'])
+  assert.deepEqual(readPreferences().hiddenEntryIds, ['tasks', 'account'])
+  // workspace 始终展示：尝试隐藏它不写盘。
+  assert.deepEqual(setRailEntryShown('workspace', false), ['tasks', 'account'])
+  const stored = JSON.parse(data.get(STORE_KEY) ?? '{}') as Record<string, unknown>
+  assert.deepEqual(stored.hiddenEntryIds, ['tasks', 'account'])
+  assert.equal(stored.projectScope, undefined, 'hiding an entry must not touch project scope')
+  // 合并语义：其他偏好不受影响，反之亦然。
+  writeStore({ projectScope: 'selected', shownWorkspaceIds: ['w1'] })
+  assert.deepEqual(readPreferences().hiddenEntryIds, ['tasks', 'account'])
+  setRailEntryShown('tasks', true)
+  assert.deepEqual(readPreferences().hiddenEntryIds, ['account'])
+  assert.equal(readPreferences().projectScope, 'selected')
+  assert.deepEqual(showAllRailEntries(), [])
+  assert.deepEqual(readPreferences().hiddenEntryIds, [])
+  assert.deepEqual(readPreferences().shownWorkspaceIds, ['w1'], 'restoring icons does not clear the project filter')
 })
