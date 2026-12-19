@@ -139,7 +139,7 @@ enabled === true && official !== true && installed !== false && availability !==
 
 ## MCP 服务 mcpservers
 
-「MCP 服务」浮层（图标轨第 5 个入口）：列出宿主连接器页里的自定义 MCP 服务器（profile 里 `@deepseek-ai/dsh-mcp-manager/server` 的每一行），并允许开/关每一台。
+「MCP 服务」浮层（图标轨 MCP 服务入口）：列出宿主连接器页里的自定义 MCP 服务器（profile 里 `@deepseek-ai/dsh-mcp-manager/server` 的每一行），并允许开/关每一台。
 
 - **数据源**：`dsh-client-ui-connectors` 的私有 remote `connectors/watchServers` 推送流——每帧 `{available, revision, servers:[{id,name,state,error,raw.transport,inherited}]}`；`state` 是宿主归一过的三态：`on` / `off` / `failed`。
 - **开关**：`connectors/setServerEnabled(id, enabled, revision)`，必须带最新一帧的 `revision`（过期会得 `connectors/conflict`，UI 提示重试）。返回的是 `RemoteResult` 帧（`{ok:true}` / `{ok:false,error}`），**不抛异常**。
@@ -148,9 +148,13 @@ enabled === true && official !== true && installed !== false && availability !==
 - **官方 / 自定义**：宿主 `inherited` 为 `true` 的行来自 bundle 等组合层，标「官方」；为 `false` 的行由 profile 补丁添加，标「自定义」。
 - **边界**：`remote.connectors` 非宿主公开契约（owner-only，UI 插件自己挂载的命名空间）；缺席/超时/失败都落可见失败态，并从浮层提供「打开面板」回到宿主连接器页。ADR-0005 第 6 条是它的唯一例外记录。
 
+## 界面主题 appearance theme
+
+宿主 `ui-theme` 服务持有的持久化偏好：`light`（浅色）、`dark`（深色）与 `system`（跟随系统，默认）。本插件只镜像读取与转发写入，不把它存进 `dsh.sidebar-rail.v1`。图标轨「界面主题」浮层与设置页「界面主题」卡片共用同一份宿主快照；宿主缺少主题服务时显示不可用文案。
+
 ## 侧栏入口展示 rail entry visibility
 
-设置页「侧栏展示的图标」用 `hiddenEntryIds`（`dsh.sidebar-rail.v1`）记录被隐藏的非工作区入口：`tasks`（定时任务）、`plugins`（插件）、`mcp`（MCP 服务）、`more`（更多）、`account`（账号与设置）。
+设置页「侧栏展示的图标」用 `hiddenEntryIds`（`dsh.sidebar-rail.v1`）记录被隐藏的非工作区入口：`tasks`（定时任务）、`plugins`（插件）、`mcp`（MCP 服务）、`theme`（界面主题）、`more`（更多）、`account`（账号与设置）。
 
 - 默认空数组＝全部展示；**`workspace`（工作区）始终展示，不能隐藏**。
 - 隐藏只影响图标轨上的入口按钮；该入口正开着的浮层会立即关闭，其余入口顺序不变。工作区浮层里的行内标记（例如任务时钟）不受影响。

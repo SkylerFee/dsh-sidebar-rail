@@ -123,7 +123,20 @@ export type ProjectScope = 'all' | 'selected'
  * - `workspace`：工作区（始终显示，不可隐藏）；
  * - 其余入口可在设置页逐个关闭显示。
  */
-export type RailEntryId = 'workspace' | 'tasks' | 'plugins' | 'mcp' | 'more' | 'account'
+export type RailEntryId = 'workspace' | 'tasks' | 'plugins' | 'mcp' | 'theme' | 'more' | 'account'
+
+/** 主题偏好（宿主 ui-theme 的持久化值）：浅色、深色或跟随系统。 */
+export type ThemePreference = 'light' | 'dark' | 'system'
+
+/** 主题快照的最小面（宿主标准 `useTheme` 与 `theme` 服务 `getTheme()` 同形，另带可用性）。 */
+export interface ThemeSnapshotLike {
+  /** 已持久化的偏好（可能是 'system'）。 */
+  readonly preference: ThemePreference
+  /** 主题变更计数；注册或激活变化时递增。 */
+  readonly revision: number
+  /** 宿主是否提供主题服务；false 时控件应显示不可用而不是假装生效。 */
+  readonly available: boolean
+}
 
 
 /** 一个工作区行（置顶区与普通区共用）。 */

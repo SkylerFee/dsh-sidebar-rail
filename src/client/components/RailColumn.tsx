@@ -8,7 +8,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useSyncExternalStore } from 'react'
 import { h } from '../jsx.ts'
 import type { RailColumnProps } from '../contracts.ts'
 import { useFlyout } from '../hooks/use-flyout.ts'
@@ -17,12 +16,15 @@ import { readFrameTopClearance, useWindowFocused } from '../hooks/use-rail-visib
 import { useFlyoutList } from '../hooks/use-remote-list.ts'
 import { useMcpServers } from '../hooks/use-mcp-servers.ts'
 import { useRailPreferences } from '../hooks/use-rail-preferences.ts'
+import { useObservable } from '../hooks/use-observable.ts'
+import { useThemeSnapshot } from '../hooks/use-theme-preference.ts'
 import { makeFlyoutShell } from './flyout-shell.tsx'
 import {
   AccountFlyout,
   MoreFlyout,
   PluginsFlyout,
   TasksFlyout,
+  ThemeFlyout,
   WorkspaceFlyout,
 } from './flyouts.tsx'
 import { McpFlyout } from './McpFlyout.tsx'
@@ -154,6 +156,8 @@ export function RailColumn(props: RailColumnProps): ReactNode {
   // 偏好（置顶、项目展示范围、默认条数、会话排序、入口可见性）由设置页与轨共享同一份快照。
   const preferences = useRailPreferences()
   const pins = preferences.pinnedWorkspaceIds
+  // 主题偏好直接订阅注入面的宿主 ui-theme 快照源（无宿主主题服务时显示不可用）。
+  const theme = useThemeSnapshot(props.theme)
   const hiddenEntryIds = preferences.hiddenEntryIds
   const flyout = useFlyout(undefined, preferences.recentCount)
   const {
@@ -613,6 +617,14 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         shell,
       })
     }
+    if (open === 'theme' && !hiddenEntryIds.includes('theme')) {
+      return h(ThemeFlyout, {
+        t,
+        theme,
+        onSelect: (preference) => { props.setTheme(preference) },
+        shell,
+      })
+    }
     if (open === 'mcp' && !hiddenEntryIds.includes('mcp')) {
       return h(McpFlyout, {
         t,
@@ -679,18 +691,3 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     flyout: flyoutNode,
   })
 }
-
-/**
- * 用 `useSyncExternalStore` 订阅本插件自己的一个可观察快照。
- * @param source - 暴露 getSnapshot/subscribe 的对象。
- * @param selector - 把快照映射成被订阅的切片。
- * @returns 选中的切片。
- */
-function useObservable<T, Slice>(
-  source: { getSnapshot(): T; subscribe(listener: () => void): () => void },
-  selector: (snapshot: T) => Slice,
-): Slice {
-  const read = useCallback(() => selector(source.getSnapshot()), [source, selector])
-  return useSyncExternalStore(source.subscribe, read, read)
-}
-

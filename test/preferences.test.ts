@@ -21,6 +21,7 @@ import {
   sortSessionRows,
 } from '../src/client/model/preferences.ts'
 import { DEFAULT_RECENT_COUNT, MAX_RECENT_COUNT, MIN_RECENT_COUNT, STORE_KEY } from '../src/client/model/constants.ts'
+import { defaultThemeSnapshot, normalizeThemePreference, themeSnapshotOf, THEME_PREFERENCES } from '../src/client/model/theme.ts'
 import { deriveSections, projectSessionRows } from '../src/client/model/workspaces.ts'
 import {
   clearShownWorkspaces,
@@ -205,9 +206,9 @@ test('deriveSections: session sort applies to recent rows and project rows', () 
   assert.deepEqual(ascProject.map((r) => r.id), ['s2', 's3', 's1'])
 })
 
-test('rail entries: workspace is fixed; only the other five entries are configurable', () => {
-  assert.deepEqual(RAIL_ENTRY_IDS, ['workspace', 'tasks', 'plugins', 'mcp', 'more', 'account'])
-  assert.deepEqual(CONFIGURABLE_RAIL_ENTRY_IDS, ['tasks', 'plugins', 'mcp', 'more', 'account'])
+test('rail entries: workspace is fixed; only the other six entries are configurable', () => {
+  assert.deepEqual(RAIL_ENTRY_IDS, ['workspace', 'tasks', 'plugins', 'mcp', 'theme', 'more', 'account'])
+  assert.deepEqual(CONFIGURABLE_RAIL_ENTRY_IDS, ['tasks', 'plugins', 'mcp', 'theme', 'more', 'account'])
   assert.equal(isRailEntryHidden('workspace', ['workspace']), false, 'workspace can never be hidden')
   assert.equal(isRailEntryHidden('tasks', []), false)
   assert.equal(isRailEntryHidden('tasks', ['tasks']), true)
@@ -240,4 +241,21 @@ test('rail entry setters: hide, show and restore all persist with merge semantic
   assert.deepEqual(showAllRailEntries(), [])
   assert.deepEqual(readPreferences().hiddenEntryIds, [])
   assert.deepEqual(readPreferences().shownWorkspaceIds, ['w1'], 'restoring icons does not clear the project filter')
+})
+
+test('normalizeThemePreference: accepts light/dark/system and falls back to system', () => {
+  assert.deepEqual(THEME_PREFERENCES, ['light', 'dark', 'system'])
+  assert.equal(normalizeThemePreference('light'), 'light')
+  assert.equal(normalizeThemePreference('dark'), 'dark')
+  assert.equal(normalizeThemePreference('system'), 'system')
+  assert.equal(normalizeThemePreference('bogus'), 'system')
+  assert.equal(normalizeThemePreference(undefined), 'system')
+})
+
+test('themeSnapshotOf: reads preference/revision and marks unavailable on junk', () => {
+  assert.deepEqual(themeSnapshotOf({ preference: 'dark', revision: 3 }), { preference: 'dark', revision: 3, available: true })
+  assert.deepEqual(themeSnapshotOf({ preference: 'bogus' }), { preference: 'system', revision: 0, available: true })
+  assert.equal(themeSnapshotOf(null).available, false)
+  assert.equal(themeSnapshotOf('light').available, false)
+  assert.deepEqual(defaultThemeSnapshot(), { preference: 'system', revision: 0, available: false })
 })

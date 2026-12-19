@@ -35,6 +35,8 @@ import type {
   ProjectSessionRow,
   RailSections,
   TaskGroups,
+  ThemePreference,
+  ThemeSnapshotLike,
   WorkspaceRow,
 } from '../model/types.ts'
 
@@ -482,6 +484,44 @@ export function AccountFlyout(props: AccountFlyoutProps): ReactNode {
       h('div', { className: 'dsr-hint' }, t('account.settingsPath')),
       h(ActionRow, { onClick: props.onExpand }, t('rail.expand'))),
     undefined, true)
+}
+
+/** 主题选项表：偏好值到字典键的显式映射（顺序与设置页一致）。 */
+const THEME_OPTIONS: readonly { readonly id: ThemePreference; readonly key: 'settings.themeLight' | 'settings.themeDark' | 'settings.themeSystem' }[] = [
+  { id: 'light', key: 'settings.themeLight' },
+  { id: 'dark', key: 'settings.themeDark' },
+  { id: 'system', key: 'settings.themeSystem' },
+]
+
+/** 主题浮层的入参。 */
+export interface ThemeFlyoutProps {
+  readonly t: Translate
+  readonly theme: ThemeSnapshotLike
+  readonly onSelect: (preference: ThemePreference) => void
+  readonly shell: FlyoutShell
+}
+
+/**
+ * 界面主题浮层：列出宿主内置的浅色、深色与跟随系统，并标出当前偏好。
+ *
+ * 只转发到宿主 ui-theme 的受支持入口，持久化由宿主负责；宿主缺少主题服务时
+ * 明确显示不可用，不假装切换成功。
+ */
+export function ThemeFlyout(props: ThemeFlyoutProps): ReactNode {
+  const { t, theme } = props
+  return props.shell(t('rail.theme'),
+    theme.available
+      ? h('div', null,
+        h(Section, { title: t('settings.themeLabel') },
+          THEME_OPTIONS.map(({ id, key }) => h(Row, {
+            key: id,
+            title: t(key),
+            meta: theme.preference === id ? t('settings.themeActive') : undefined,
+            current: theme.preference === id,
+            onClick: () => { props.onSelect(id) },
+          }))),
+        h('div', { className: 'dsr-hint' }, t('settings.themeHint')))
+      : h('div', { className: 'dsr-hint' }, t('settings.themeUnavailable')))
 }
 
 import { sectionIsOpen } from '../model/geometry.ts'

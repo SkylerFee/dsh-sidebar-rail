@@ -53,6 +53,12 @@ export function IconPlugins(props: { readonly size?: number | undefined }): Reac
     h('path', { d: 'M12 17.4v2.1' }))
 }
 
+/** 界面主题图标：左右分半的圆，代表浅/深色切换。 */
+export function IconTheme(props: { readonly size?: number | undefined }): ReactNode {
+  return h(Icon, props,
+    h('circle', { cx: 12, cy: 12, r: 8.2 }),
+    h('path', { d: 'M12 3.8a8.2 8.2 0 0 1 0 16.4z', fill: 'currentColor', stroke: 'none' }))
+}
 /** 「更多」三点图标。 */
 export function IconMore(props: { readonly size?: number | undefined }): ReactNode {
   return h(Icon, props,

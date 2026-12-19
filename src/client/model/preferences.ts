@@ -36,6 +36,7 @@ export const RAIL_ENTRY_IDS: readonly RailEntryId[] = [
   'tasks',
   'plugins',
   'mcp',
+  'theme',
   'more',
   'account',
 ]

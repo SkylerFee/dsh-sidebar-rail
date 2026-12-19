@@ -7,6 +7,8 @@
  */
 import { NS } from './model/constants.ts'
 import { resolveLocaleId } from './model/formatting.ts'
+import { defaultThemeSnapshot, normalizeThemePreference, themeSnapshotOf } from './model/theme.ts'
+import type { ThemePreference, ThemeSnapshotLike } from './model/types.ts'
 import type { Translate } from './locales.ts'
 
 /** 平台面板条目：AccountFlyout 之外的「更多」浮层列出它们。 */
@@ -161,6 +163,87 @@ export interface SlotsFace {
   subscribe(name: string, listener: () => void): () => void
 }
 
+/** 适配层用到的 `ctx.on` 最小面（订阅 `theme/change`，返回清理函数）。 */
+export interface ThemeEventsFace {
+  on?(name: string, listener: (snapshot: unknown) => void): (() => void) | undefined
+}
+
+/** 解析主题服务：既接受服务对象，也接受惰性读取函数（服务可能晚于本插件加载）。 */
+function resolveThemeService(themeSourceValue: unknown): unknown {
+  if (typeof themeSourceValue === 'function') {
+    try {
+      return (themeSourceValue as () => unknown)()
+    } catch {
+      return undefined
+    }
+  }
+  return themeSourceValue
+}
+
+/**
+ * 构造主题快照源：镜像宿主 ui-theme 的持久化偏好与版本号。
+ *
+ * 宿主缺少 theme 服务或事件面时返回不可用快照，控件据此显示不可用态，
+ * 而不是假装设置成功。订阅经 `ctx.on('theme/change')`，由宿主 fiber 统一回收。
+ * @param themeFace - 宿主 `ctx.theme` 服务或返回它的惰性函数。
+ * @param eventsFace - 宿主事件的 `on` 面（`ctx.on`，可选）。
+ * @returns 主题快照源。
+ */
+export function themeSource(
+  themeFace: unknown,
+  eventsFace: ThemeEventsFace | null | undefined,
+): ObservableSource<ThemeSnapshotLike> {
+  let last: ThemeSnapshotLike | undefined
+  /** 按值缓存快照：宿主返回等价新对象时也必须给出同一引用，否则 useSyncExternalStore 会死循环。 */
+  const getSnapshot = (): ThemeSnapshotLike => {
+    const service = resolveThemeService(themeFace)
+    const getTheme = service !== null && typeof service === 'object' ? (service as { getTheme?: unknown }).getTheme : undefined
+    let next: ThemeSnapshotLike
+    if (typeof getTheme !== 'function') {
+      next = defaultThemeSnapshot()
+    } else {
+      try {
+        next = themeSnapshotOf((getTheme as () => unknown).call(service))
+      } catch {
+        next = defaultThemeSnapshot()
+      }
+    }
+    if (last !== undefined && last.preference === next.preference && last.revision === next.revision && last.available === next.available) return last
+    last = next
+    return next
+  }
+  const subscribe = (listener: () => void): (() => void) => {
+    if (typeof eventsFace?.on !== 'function') return () => {}
+    try {
+      const off = eventsFace.on('theme/change', () => { listener() })
+      return typeof off === 'function' ? off : () => {}
+    } catch {
+      return () => {}
+    }
+  }
+  return { getSnapshot, subscribe }
+}
+
+/**
+ * 把主题偏好写入宿主 ui-theme 服务，返回是否成功交给了宿主。
+ *
+ * 宿主缺少服务、缺少 `setTheme` 或调用抛错时返回 false，控件据此保持原值。
+ * @param themeFace - 宿主 `ctx.theme` 服务或返回它的惰性函数。
+ * @param preference - 归一化后的主题偏好。
+ * @returns 宿主接受了写入时为 true。
+ */
+export function setHostTheme(themeFace: unknown, preference: ThemePreference): boolean {
+  const service = resolveThemeService(themeFace)
+  if (service === null || typeof service !== 'object') return false
+  const setTheme = (service as { setTheme?: unknown }).setTheme
+  if (typeof setTheme !== 'function') return false
+  try {
+    (setTheme as (id: string) => void).call(service, normalizeThemePreference(preference))
+    return true
+  } catch {
+    return false
+  }
+}
 /**
  * 构造 locale 快照源：只携带图标轨需要的「当前语言 id」，字段名沿用宿主的 `active`。
  * @param localeFace - 宿主 `ctx.locale` 的最小面。

@@ -16,6 +16,7 @@ import {
   IconMore,
   IconPlugins,
   IconTasks,
+  IconTheme,
   IconWorkspace,
 } from './primitives.tsx'
 import type { Translate } from '../locales.ts'
@@ -141,7 +142,12 @@ export function RailSurface(props: RailSurfaceProps): ReactNode {
       // 停留计时器还没触发时面板可能还不存在。
       window.setTimeout(props.onFocusFlyout, OPEN_DELAY_MS + 40)
     },
-    onClick: () => {
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+      // 主题入口没有对应主面板：点击直接打开/保持主题浮层。
+      if (options.kind === 'theme') {
+        props.onScheduleOpen('theme', event)
+        return
+      }
       props.onRetract()
       if (options.kind === 'workspace' || options.kind === 'more') props.onToggleSidebar()
       else props.onSelectPanel(options.kind === 'tasks' ? 'schedules' : 'plugins')
@@ -173,6 +179,9 @@ export function RailSurface(props: RailSurfaceProps): ReactNode {
           label: t('rail.mcp'),
           icon: h(IconMcp, { size: 20 }),
         })
+        : null,
+      shows('theme')
+        ? railEntry({ kind: 'theme', label: t('rail.theme'), icon: h(IconTheme, { size: 20 }) })
         : null,
       shows('more')
         ? railEntry({ kind: 'more', label: t('rail.more'), icon: h(IconMore, { size: 20 }) })

@@ -13,7 +13,7 @@ DeepSeek Harness 的 **折叠态增量图标轨**（适用于宿主把折叠列�
 ## 硬约束（违反即否决）
 
 1. **不得重新引入替换 `sidebar` 单槽的实现**。单槽替换会让 `sidebar.settings` 一起消失，宿主 `SettingsRoot` 不再挂载，设置（账号、主题、插件管理）整体不可达；搜索、视图选项、添加工作区、账号菜单也会丢。这是硬性否决理由，不是风格取舍。
-2. **图标轨只通过 `shell.overlay` 增量注册**（`id: 'dsh-sidebar-rail.rail'`），不声明 `children`。设置界面只注册到宿主公开的 `settings.section` 槽（独立 `id: 'dsh-sidebar-rail'`、`order: 30`），不注册 `plugins.bundle.config`，不动宿主自带分区。设置内容为默认展示会话数量、会话排序规则（默认最新在前）、项目展示范围（默认全部项目，选「仅指定项目」后才可勾选）与侧栏入口展示（工作区始终展示，其余入口可逐个隐藏）。
+2. **图标轨只通过 `shell.overlay` 增量注册**（`id: 'dsh-sidebar-rail.rail'`），不声明 `children`。设置界面只注册到宿主公开的 `settings.section` 槽（独立 `id: 'dsh-sidebar-rail'`、`order: 30`），不注册 `plugins.bundle.config`，不动宿主自带分区。设置内容为默认展示会话数量、会话排序规则（默认最新在前）、项目展示范围（默认全部项目，选「仅指定项目」后才可勾选）、侧栏入口展示（工作区始终展示，其余入口可逐个隐藏）与界面主题（浅色/深色/跟随系统，只镜像宿主 ui-theme）。
 3. **不得改宿主栅格列宽，不得用 `!important` 覆盖宿主样式**；浮轨只能 `createPortal(document.body)` + `position: fixed`。
 4. **轨默认隐藏（`translateX(-100%)`），由 12px 左边条热区或键盘焦点唤出，不得改回常驻显示**。宿主折叠时主区占满窗口，而标签行没有左侧避让（只有标题行应用了 `--dsh-frame-leading-clearance`），常驻会把会话页首个「对话」标签连同点击区域一起盖住。
 5. **窄窗判定不得改回 CSS 媒体查询**。阈值与推导见 [ADR-0001](docs/adr/0001-narrow-viewport-predicate.md)；判定必须是可单测的纯函数。

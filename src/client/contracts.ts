@@ -9,6 +9,8 @@ import type {
   AccountSeatWithExtras,
   SessionListStateLike,
   SessionStatusSnapshotLike,
+  ThemePreference,
+  ThemeSnapshotLike,
   WorkspaceViewLike,
 } from './model/types.ts'
 import type { ObservableSource } from './host-adapter.ts'
@@ -56,6 +58,10 @@ export interface RailInjectFace {
   pluginInventory(): Promise<unknown>
   /** 读取账号座位（登录态、头像、余额与链接）。 */
   accountSeat(): Promise<AccountSeatWithExtras>
+  /** 宿主主题快照源（ui-theme 的偏好与版本号）；服务缺席时为不可用快照。 */
+  readonly theme: ObservableSource<ThemeSnapshotLike>
+  /** 切换宿主界面主题偏好；写入宿主 ui-theme 的持久化设置。 */
+  setTheme(preference: ThemePreference): void
   /**
    * 订阅宿主 MCP 服务器列表（`remote.connectors.watchServers` 流）。
    *

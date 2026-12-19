@@ -12,6 +12,8 @@ import { SettingsRail } from './components/SettingsRail.tsx'
 import {
   localeSource,
   panelEntriesSource,
+  setHostTheme,
+  themeSource,
 } from './host-adapter.ts'
 import type {
   LocaleFace,
@@ -25,7 +27,7 @@ import { pickDirectoryWithDesktopFallback } from './model/directory-picker.ts'
 import { listPluginBundles, subscribeScheduleChanged } from './model/remote.ts'
 import { en, zh } from './locales.ts'
 import styles from './styles.css'
-import type { AccountSeatWithExtras } from './model/types.ts'
+import type { AccountSeatWithExtras, ThemePreference } from './model/types.ts'
 
 /** 宿主客户端 Context 的最小面：只声明本插件实际使用的服务。 */
 interface ClientContext {
@@ -59,6 +61,8 @@ interface ClientContext {
   }
   /** 可选的远程服务读取入口。 */
   get(name: string): unknown
+  /** 事件总线订阅（cordis `ctx.on`）；旧宿主替身可能缺少。 */
+  on?(name: string, listener: (snapshot: unknown) => void): (() => void) | undefined
 }
 
 /**
@@ -111,6 +115,12 @@ function buildInjectFace(ctx: ClientContext): Record<string, unknown> {
     },
     panels: panelEntriesSource(ctx.slots),
     locale: localeSource(ctx.locale),
+    // 宿主主题服务（ui-theme）：只镜像读取偏好与转发写入，不把主题写进本插件存储。
+    // 服务可能晚于本插件加载，因此传入读取函数而不是当前值。
+    theme: themeSource(() => ctx.get('theme'), ctx),
+    setTheme: (preference: ThemePreference) => {
+      setHostTheme(() => ctx.get('theme'), preference)
+    },
     scheduleCatalog: async (): Promise<unknown> => {
       const remote = ctx.get('remote.schedule')
       if (remote === null || typeof remote !== 'object') return null
@@ -340,6 +350,7 @@ export function apply(ctx: ClientContext): void {
         return typeof bound === 'function' ? String(bound('settings.nav')) : zh['settings.nav']
       },
       locale: NS,
+      inject: () => face,
     }, (props: never) => h(SettingsRail, props))) as () => void
 
     ctx.effect(registerSettingsSection, 'dsh-sidebar-rail: settings section')
