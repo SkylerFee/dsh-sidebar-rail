@@ -8,9 +8,12 @@ import type { ReactNode } from 'react'
 import { h } from './jsx.ts'
 import { Boundary } from './components/primitives.tsx'
 import { RailOverlay } from './components/RailOverlay.tsx'
+import { SettingsRail } from './components/SettingsRail.tsx'
 import {
   localeSource,
   panelEntriesSource,
+  setHostTheme,
+  themeSource,
 } from './host-adapter.ts'
 import type {
   LocaleFace,
@@ -21,10 +24,10 @@ import { accountClientMetadata, clientBuildVersion, withAccountExtras, accountSe
 import { resolveLocaleId } from './model/formatting.ts'
 import { REMOTE_TIMEOUT_MS } from './model/constants.ts'
 import { pickDirectoryWithDesktopFallback } from './model/directory-picker.ts'
-import { listPluginBundles } from './model/remote.ts'
+import { listPluginBundles, subscribeScheduleChanged } from './model/remote.ts'
 import { en, zh } from './locales.ts'
 import styles from './styles.css'
-import type { AccountSeatWithExtras } from './model/types.ts'
+import type { AccountSeatWithExtras, ThemePreference } from './model/types.ts'
 
 /** 宿主客户端 Context 的最小面：只声明本插件实际使用的服务。 */
 interface ClientContext {
@@ -41,6 +44,8 @@ interface ClientContext {
   locale: LocaleFace & {
     /** 注册一个命名空间的字典，返回清理句柄。 */
     register(namespace: string, dictionaries: Record<string, Record<string, string>>): () => void
+    /** 绑定命名空间的翻译函数；旧宿主若没有该方法需要兜底。 */
+    bind?: (namespace: string) => (key: string) => string
   }
   /** 布局服务：面板选择与侧栏折叠。 */
   layout: {
@@ -56,6 +61,8 @@ interface ClientContext {
   }
   /** 可选的远程服务读取入口。 */
   get(name: string): unknown
+  /** 事件总线订阅（cordis `ctx.on`）；旧宿主替身可能缺少。 */
+  on?(name: string, listener: (snapshot: unknown) => void): (() => void) | undefined
 }
 
 /**
@@ -108,11 +115,24 @@ function buildInjectFace(ctx: ClientContext): Record<string, unknown> {
     },
     panels: panelEntriesSource(ctx.slots),
     locale: localeSource(ctx.locale),
+    // 宿主主题服务（ui-theme）：只镜像读取偏好与转发写入，不把主题写进本插件存储。
+    // 服务可能晚于本插件加载，因此传入读取函数而不是当前值。
+    theme: themeSource(() => ctx.get('theme'), ctx),
+    setTheme: (preference: ThemePreference) => {
+      setHostTheme(() => ctx.get('theme'), preference)
+    },
     scheduleCatalog: async (): Promise<unknown> => {
       const remote = ctx.get('remote.schedule')
       if (remote === null || typeof remote !== 'object') return null
       const catalog = (remote as { catalog?: unknown }).catalog
       return typeof catalog === 'function' ? (catalog as () => Promise<unknown>).call(remote) : null
+    },
+    // 定时任务变更：宿主 `schedule/changed` 事件在投递落库、编辑与删除后发出，
+    // 订阅后重读目录。`remote.$on` 需要可交互连接；没有就退化为不订阅，
+    // 列表仍按原路径在浮层打开时读取一次。
+    scheduleWatch: (listener: () => void): (() => void) => {
+      const remote = ctx.get('remote')
+      return subscribeScheduleChanged(remote, listener)
     },
     // 图标轨列出人安装并启用的东西，因此读 bundle 列表而不是 Loader inventory：
     // 只有 bundle 带 `official`，那正是分开宿主自带插件与用户插件的字段
@@ -316,6 +336,23 @@ export function apply(ctx: ClientContext): void {
       h(RailOverlay, props as never)))) as () => void
 
     ctx.effect(registerOverlay, 'dsh-sidebar-rail: rail overlay')
+
+    // 宿主设置里的本插件分区。`settings.section` 是宿主公开扩展点（0.2.1 起
+    // 即存在）：用独立 id 增量注册，不改动宿主自带分区；标签 thunk 每次投影
+    // 重新求值，因此切换语言无需重新注册。
+    const registerSettingsSection = (): (() => void) => ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section',
+      id: 'dsh-sidebar-rail',
+      order: 30,
+      label: () => {
+        const bound = typeof ctx.locale.bind === 'function' ? ctx.locale.bind(NS) : undefined
+        // 旧宿主若没有 bind 方法（0.2.1 起已具备），退回注册时读到的字典文案。
+        return typeof bound === 'function' ? String(bound('settings.nav')) : zh['settings.nav']
+      },
+      locale: NS,
+    }, (props: never) => h(SettingsRail, props))) as () => void
+
+    ctx.effect(registerSettingsSection, 'dsh-sidebar-rail: settings section')
   } catch (error) {
     console.error('[dsh-sidebar-rail] apply failed; the shipped sidebar is unaffected', error)
   }

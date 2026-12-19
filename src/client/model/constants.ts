@@ -35,11 +35,20 @@ export const REMOTE_TIMEOUT_MS = 5000
 /**
  * 列表分页的基础水位：一屏默认显示多少条非空白会话。
  *
- * 0.5.1 起不再是用户偏好（可调的 `recentCount` 已整项移除，spec §4）：它是
- * 「显示更多」每次累加的步长，也是自动提升的下限。照抄宿主
+ * 这是默认值；设置页的「默认展示数量」可以在允许范围内覆盖它。它也是
+ * 「显示更多」每次累加的步长基准与自动提升的下限。照抄宿主
  * `SESSION_WATERMARK_BASE`。
  */
 export const PAGE_SIZE = 10
+
+/** 「默认展示会话数量」的默认值（与 `PAGE_SIZE` 一致，首次安装/未设置时使用）。 */
+export const DEFAULT_RECENT_COUNT = PAGE_SIZE
+
+/** 「默认展示会话数量」允许的最小值。 */
+export const MIN_RECENT_COUNT = 1
+
+/** 「默认展示会话数量」允许的最大值。 */
+export const MAX_RECENT_COUNT = 100
 
 /**
  * 自动提升水位的上限，照抄宿主 `SESSION_WATERMARK_AUTO_MAX`。

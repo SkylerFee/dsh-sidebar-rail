@@ -359,3 +359,58 @@
 .dsr-mcp-confirm-body { margin-top:4px; font-size:12px; line-height:17px; color:var(--dsw-alias-label-secondary); }
 .dsr-mcp-confirm-actions { display:flex; gap:6px; margin-top:6px; }
 .dsr-mcp-confirm-actions .dsr-row { min-height:28px; }
+
+/* 宿主设置中的「侧栏图标轨」页面：沿用宿主设置卡片的圆角、边框、填充与字阶。 */
+.dsr-settings { display:flex; flex-direction:column; gap:16px; max-width:720px;
+  color:var(--dsw-alias-label-primary); }
+.dsr-settings-title { margin:0; font-size:16px; line-height:24px; font-weight:500;
+  color:var(--dsw-alias-label-primary); }
+.dsr-settings-intro { margin:-8px 0 0; font-size:13px; line-height:20px;
+  color:var(--dsw-alias-label-tertiary); }
+.dsr-settings-card { display:flex; flex-direction:column; gap:0; padding:0 16px;
+  border:0.5px solid var(--dsw-alias-settings-card-stroke); border-radius:var(--dsw-radius-xl);
+  background:var(--dsw-alias-settings-card-fill); }
+.dsr-settings-row { display:flex; align-items:center; gap:16px; min-height:56px;
+  padding:10px 0; border-bottom:0.5px solid var(--dsw-alias-border-l2); }
+.dsr-settings-row:last-child { border-bottom:none; }
+.dsr-settings-row-top { align-items:flex-start; }
+.dsr-settings-row-main { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 auto; }
+.dsr-settings-row-label { font-size:14px; line-height:22px; font-weight:500; }
+.dsr-settings-row-hint { font-size:12px; line-height:18px; color:var(--dsw-alias-label-tertiary); }
+.dsr-settings-stepper { display:inline-flex; align-items:center; gap:6px; flex:none; }
+.dsr-settings-step-btn { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px;
+  padding:0; border:0.5px solid var(--dsw-alias-border-l3); border-radius:var(--dsw-radius-sm, 8px);
+  background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:15px; cursor:pointer; }
+.dsr-settings-step-btn:hover:not(:disabled) { background:var(--dsw-alias-interactive-bg-hover); }
+.dsr-settings-step-btn:disabled { opacity:.5; cursor:default; }
+.dsr-settings-count-input { width:64px; height:28px; box-sizing:border-box; padding:0 8px;
+  border:0.5px solid var(--dsw-alias-border-l3); border-radius:var(--dsw-radius-sm, 8px);
+  background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px;
+  text-align:center; font-variant-numeric:tabular-nums; }
+.dsr-settings-count-input:focus-visible, .dsr-settings-step-btn:focus-visible {
+  outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
+.dsr-settings-select { height:28px; max-width:230px; box-sizing:border-box; padding:0 8px;
+  border:0.5px solid var(--dsw-alias-border-l3); border-radius:var(--dsw-radius-sm, 8px);
+  background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:13px; }
+.dsr-settings-select:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
+.dsr-settings-project-list { display:flex; flex-direction:column; min-width:0; }
+.dsr-settings-project { display:flex; align-items:center; gap:12px; min-height:48px; padding:8px 0; }
+.dsr-settings-project + .dsr-settings-project { border-top:0.5px solid var(--dsw-alias-border-l2); }
+.dsr-settings-row + .dsr-settings-project { border-top:none; }
+.dsr-settings-project:last-child { padding-bottom:0; }
+.dsr-settings-project-main { display:flex; flex-direction:column; gap:1px; min-width:0; flex:1 1 auto; }
+.dsr-settings-project-title-row { display:flex; align-items:center; gap:6px; min-width:0; }
+.dsr-settings-project-title { font-size:14px; line-height:22px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dsr-settings-project-path { font-size:12px; line-height:18px; color:var(--dsw-alias-label-tertiary);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* 指定项目范围下的计数与全选/清空行，以及没有选中项目时的提示。 */
+.dsr-settings-project-actions { display:flex; align-items:center; gap:6px; padding:2px 0 8px; }
+.dsr-settings-project-count { flex:1 1 auto; min-width:0; font-size:12px; line-height:18px; color:var(--dsw-alias-label-tertiary); }
+.dsr-settings-hint, .dsr-settings-note { margin:0; font-size:12px; line-height:18px;
+  color:var(--dsw-alias-label-tertiary); }
+.dsr-settings-hint { padding:12px 0 14px; }
+.dsr-settings-text-btn { flex:none; height:26px; padding:0 8px; border:none; border-radius:var(--dsw-radius-xs);
+  background:transparent; color:var(--dsw-alias-label-secondary); font:inherit; font-size:12px; cursor:pointer; }
+.dsr-settings-text-btn:hover, .dsr-settings-text-btn:focus-visible {
+  background:var(--dsw-alias-interactive-bg-hover); color:var(--dsw-alias-label-primary); outline:none; }
+

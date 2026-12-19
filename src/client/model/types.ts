@@ -100,6 +100,45 @@ export type SessionStatusSnapshotLike =
 /** 会话行的状态标记；`idle` 由渲染层画成空。 */
 export type SessionMark = 'warning' | 'ongoing' | 'done' | 'idle'
 
+/**
+ * 侧栏图标轨的会话排序规则。
+ *
+ * - `updated-desc`：按更新时间倒序（最新在前），默认；
+ * - `updated-asc`：按更新时间正序（最早在前）；
+ * - `title-asc`：按标题字母序。
+ */
+export type SessionSortOrder = 'updated-desc' | 'updated-asc' | 'title-asc'
+
+/**
+ * 侧栏展示哪些项目。
+ *
+ * - `all`：默认，展示全部项目；
+ * - `selected`：只展示 `shownWorkspaceIds` 里选中的项目（此时项目选择才可用）。
+ */
+export type ProjectScope = 'all' | 'selected'
+
+/**
+ * 侧栏图标轨上的入口 id，与 {@link FlyoutKind} 同集合。
+ *
+ * - `workspace`：工作区（始终显示，不可隐藏）；
+ * - 其余入口可在设置页逐个关闭显示。
+ */
+export type RailEntryId = 'workspace' | 'tasks' | 'plugins' | 'mcp' | 'theme' | 'more' | 'account'
+
+/** 主题偏好（宿主 ui-theme 的持久化值）：浅色、深色或跟随系统。 */
+export type ThemePreference = 'light' | 'dark' | 'system'
+
+/** 主题快照的最小面（宿主标准 `useTheme` 与 `theme` 服务 `getTheme()` 同形，另带可用性）。 */
+export interface ThemeSnapshotLike {
+  /** 已持久化的偏好（可能是 'system'）。 */
+  readonly preference: ThemePreference
+  /** 主题变更计数；注册或激活变化时递增。 */
+  readonly revision: number
+  /** 宿主是否提供主题服务；false 时控件应显示不可用而不是假装生效。 */
+  readonly available: boolean
+}
+
+
 /** 一个工作区行（置顶区与普通区共用）。 */
 export interface WorkspaceRow {
   readonly id: WorkspaceId
@@ -112,6 +151,8 @@ export interface ProjectSessionRow {
   readonly id: SessionId
   readonly title: string
   readonly meta: string
+  /** 最近更新时间（epoch 毫秒）；缺失时按 0，用于排序。 */
+  readonly updatedAt?: number | undefined
   readonly archived: boolean
   readonly current: boolean
   /**
@@ -175,6 +216,8 @@ export interface TaskRow {
   readonly targetSessionId?: string | undefined
   /** 最近一次已确认投递落到的会话；`kind: 'new'` 只能靠它命中。 */
   readonly lastDeliveryTargetSessionId?: string | undefined
+  /** 最近一次投递被宿主确认落库的时间（`lastDelivery.deliveredAt` 的 epoch 毫秒）。 */
+  readonly lastDeliveredAt?: number | undefined
 }
 
 /** 任务行的三个分组；三个键恒存在，空分区仍要渲染标题与空态。 */

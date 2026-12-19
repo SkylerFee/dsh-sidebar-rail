@@ -9,16 +9,18 @@ import type { ReactNode } from 'react'
 import { h } from '../jsx.ts'
 import type { FlyoutKind } from '../hooks/use-flyout.ts'
 import { OPEN_DELAY_MS } from '../model/constants.ts'
+import { isRailEntryHidden } from '../model/preferences.ts'
 import {
   AccountAvatar,
   IconMcp,
   IconMore,
   IconPlugins,
   IconTasks,
+  IconTheme,
   IconWorkspace,
 } from './primitives.tsx'
 import type { Translate } from '../locales.ts'
-import type { AccountSeat } from '../model/types.ts'
+import type { AccountSeat, RailEntryId } from '../model/types.ts'
 
 /** 一个图标入口的渲染参数。 */
 export interface RailEntryOptions {
@@ -42,6 +44,8 @@ export interface RailSurfaceProps {
   readonly activePanelId: string | null | undefined
   /** 账号座位。 */
   readonly accountSeat: AccountSeat
+  /** 不展示的非工作区入口 id（`workspace` 始终展示）。 */
+  readonly hiddenEntryIds?: readonly RailEntryId[] | undefined
   /** 是否已滑出。 */
   readonly revealed: boolean
   /** 打开某个浮层（停留计时在调用方）。 */
@@ -101,6 +105,9 @@ export interface RailSurfaceProps {
  */
 export function RailSurface(props: RailSurfaceProps): ReactNode {
   const { t, open } = props
+  const hiddenEntryIds = Array.isArray(props.hiddenEntryIds) ? props.hiddenEntryIds : []
+  /** 某个入口是否应展示（工作区始终展示）。 @param kind - 入口 id。 @returns 应展示时为 true。 */
+  const shows = (kind: RailEntryId): boolean => !isRailEntryHidden(kind, hiddenEntryIds)
 
   /**
    * 一个图标入口：图标按钮连同它的悬停与点击接线。
@@ -135,7 +142,12 @@ export function RailSurface(props: RailSurfaceProps): ReactNode {
       // 停留计时器还没触发时面板可能还不存在。
       window.setTimeout(props.onFocusFlyout, OPEN_DELAY_MS + 40)
     },
-    onClick: () => {
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+      // 主题入口没有对应主面板：点击直接打开/保持主题浮层。
+      if (options.kind === 'theme') {
+        props.onScheduleOpen('theme', event)
+        return
+      }
       props.onRetract()
       if (options.kind === 'workspace' || options.kind === 'more') props.onToggleSidebar()
       else props.onSelectPanel(options.kind === 'tasks' ? 'schedules' : 'plugins')
@@ -145,43 +157,56 @@ export function RailSurface(props: RailSurfaceProps): ReactNode {
   const railNav = h('nav', { className: 'dsr-rail', 'aria-label': t('rail.label') },
     h('div', { className: 'dsr-rail-top' },
       railEntry({ kind: 'workspace', label: t('rail.workspace'), icon: h(IconWorkspace, { size: 20 }) }),
-      railEntry({
-        kind: 'tasks',
-        label: t('rail.tasks'),
-        icon: h(IconTasks, { size: 20 }),
-        current: props.activePanelId === 'schedules',
-      }),
-      railEntry({
-        kind: 'plugins',
-        label: t('rail.plugins'),
-        icon: h(IconPlugins, { size: 20 }),
-        current: props.activePanelId === 'plugins',
-      }),
-      railEntry({
-        kind: 'mcp',
-        label: t('rail.mcp'),
-        icon: h(IconMcp, { size: 20 }),
-      }),
-      railEntry({ kind: 'more', label: t('rail.more'), icon: h(IconMore, { size: 20 }) })),
+      shows('tasks')
+        ? railEntry({
+          kind: 'tasks',
+          label: t('rail.tasks'),
+          icon: h(IconTasks, { size: 20 }),
+          current: props.activePanelId === 'schedules',
+        })
+        : null,
+      shows('plugins')
+        ? railEntry({
+          kind: 'plugins',
+          label: t('rail.plugins'),
+          icon: h(IconPlugins, { size: 20 }),
+          current: props.activePanelId === 'plugins',
+        })
+        : null,
+      shows('mcp')
+        ? railEntry({
+          kind: 'mcp',
+          label: t('rail.mcp'),
+          icon: h(IconMcp, { size: 20 }),
+        })
+        : null,
+      shows('theme')
+        ? railEntry({ kind: 'theme', label: t('rail.theme'), icon: h(IconTheme, { size: 20 }) })
+        : null,
+      shows('more')
+        ? railEntry({ kind: 'more', label: t('rail.more'), icon: h(IconMore, { size: 20 }) })
+        : null),
     h('div', { className: 'dsr-rail-spacer' }),
-    h('div', {
-      onPointerEnter: (event: React.PointerEvent<HTMLDivElement>) => {
-        props.onScheduleOpen('account', event)
-      },
-      onPointerLeave: props.onScheduleClose,
-    }, h('button', {
-      type: 'button',
-      className: 'dsr-rail-btn',
-      'aria-label': t('rail.account'),
-      'data-dsr-open': open === 'account' ? 'true' : undefined,
-      onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
-        props.onScheduleOpen('account', event)
-      },
-      onClick: () => {
-        props.onRetract()
-        props.onToggleSidebar()
-      },
-    }, h(AccountAvatar, { seat: props.accountSeat }))))
+    shows('account')
+      ? h('div', {
+        onPointerEnter: (event: React.PointerEvent<HTMLDivElement>) => {
+          props.onScheduleOpen('account', event)
+        },
+        onPointerLeave: props.onScheduleClose,
+      }, h('button', {
+        type: 'button',
+        className: 'dsr-rail-btn',
+        'aria-label': t('rail.account'),
+        'data-dsr-open': open === 'account' ? 'true' : undefined,
+        onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
+          props.onScheduleOpen('account', event)
+        },
+        onClick: () => {
+          props.onRetract()
+          props.onToggleSidebar()
+        },
+      }, h(AccountAvatar, { seat: props.accountSeat })))
+      : null)
   // 两个 portal：接指针的细边缘条，以及滑到它上面的图标轨。正是那条边缘条
   // 让隐藏的轨可被发现，同时不盖住会话标签。
   return createPortal(h('div', null,

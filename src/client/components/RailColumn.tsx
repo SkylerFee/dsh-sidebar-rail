@@ -8,7 +8,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useSyncExternalStore } from 'react'
 import { h } from '../jsx.ts'
 import type { RailColumnProps } from '../contracts.ts'
 import { useFlyout } from '../hooks/use-flyout.ts'
@@ -16,12 +15,16 @@ import type { FlyoutKind } from '../hooks/use-flyout.ts'
 import { readFrameTopClearance, useWindowFocused } from '../hooks/use-rail-visibility.ts'
 import { useFlyoutList } from '../hooks/use-remote-list.ts'
 import { useMcpServers } from '../hooks/use-mcp-servers.ts'
+import { useRailPreferences } from '../hooks/use-rail-preferences.ts'
+import { useObservable } from '../hooks/use-observable.ts'
+import { useThemeSnapshot } from '../hooks/use-theme-preference.ts'
 import { makeFlyoutShell } from './flyout-shell.tsx'
 import {
   AccountFlyout,
   MoreFlyout,
   PluginsFlyout,
   TasksFlyout,
+  ThemeFlyout,
   WorkspaceFlyout,
 } from './flyouts.tsx'
 import { McpFlyout } from './McpFlyout.tsx'
@@ -39,6 +42,7 @@ import {
   normalizePlugins,
   normalizeTasks,
   pickedDirectory,
+  sessionActivityTimes,
   sessionHasActiveTask,
 } from '../model/remote.ts'
 import {
@@ -103,6 +107,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     panels,
     locale,
     scheduleCatalog,
+    scheduleWatch,
     pluginInventory,
     mcpWatch,
     mcpSetEnabled,
@@ -148,11 +153,13 @@ export function RailColumn(props: RailColumnProps): ReactNode {
   const panelEntries = useObservable(panels, (entries) => entries)
   const language = useObservable(locale, (snapshot) => snapshot.active)
 
-  const [pins, setPins] = useState<readonly string[]>(() => {
-    const stored = readStorePins()
-    return Array.isArray(stored) ? stored.map(String) : []
-  })
-  const flyout = useFlyout()
+  // 偏好（置顶、项目展示范围、默认条数、会话排序、入口可见性）由设置页与轨共享同一份快照。
+  const preferences = useRailPreferences()
+  const pins = preferences.pinnedWorkspaceIds
+  // 主题偏好直接订阅注入面的宿主 ui-theme 快照源（无宿主主题服务时显示不可用）。
+  const theme = useThemeSnapshot(props.theme)
+  const hiddenEntryIds = preferences.hiddenEntryIds
+  const flyout = useFlyout(undefined, preferences.recentCount)
   const {
     open,
     anchor,
@@ -337,6 +344,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     load: scheduleCatalog,
     normalize: normalizeTasks,
     label: 'tasks',
+    watch: scheduleWatch,
   })
   const pluginList = useFlyoutList({
     open,
@@ -345,21 +353,24 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     normalize: normalizePlugins,
     label: 'plugins',
   })
-  const mcp = useMcpServers(open, 'mcp', { mcpWatch, mcpSetEnabled }) // MCP 服务器：connectors 推送流，只在该浮层打开时订阅
+  // 定时任务每次投递落库时宿主只更新任务记录的 lastDelivery.deliveredAt，
+  // 会话的 SessionSummary.updatedAt 保持不变（它只认用户消息）。把投递时刻
+  // 汇总成「有效更新时间」，排序与相对时间就能在任务触发后自动跟上。
+  const activityTimes = useMemo(() => sessionActivityTimes(taskList.rows), [taskList.rows])
+  // MCP 服务器：connectors 推送流，只在该浮层打开时订阅；入口被隐藏时不订阅。
+  const mcp = useMcpServers(open === 'mcp' && !hiddenEntryIds.includes('mcp') ? open : null, 'mcp', { mcpWatch, mcpSetEnabled })
 
   /**
    * 切换一个工作区的置顶并持久化新的顺序。
    * @param workspaceId - 工作区 id。
    */
   const togglePin = useCallback((workspaceId: string) => {
-    setPins((current) => {
-      const next = current.includes(workspaceId)
-        ? current.filter((id) => id !== workspaceId)
-        : [workspaceId, ...current]
-      writeStore({ pinnedWorkspaceIds: next })
-      return next
-    })
-  }, [])
+    const current = pins
+    const next = current.includes(workspaceId)
+      ? current.filter((id) => id !== workspaceId)
+      : [workspaceId, ...current]
+    writeStore({ pinnedWorkspaceIds: next })
+  }, [pins])
 
   /**
    * 选一个目录并登记为项目，停在浮层里。
@@ -499,10 +510,17 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     },
   })
 
+  // 设置页隐藏了当前打开的入口时（例如只剩「工作区」），立刻关掉它的浮层：
+  // 入口已不在轨上，继续留着浮层就成了无主的面板。
+  useEffect(() => {
+    if (open === null || open === 'workspace') return
+    if (hiddenEntryIds.includes(open)) dismiss()
+  }, [open, hiddenEntryIds, dismiss])
+
   // 派生分区：置顶、普通、最近会话。两种列表策略不同，见 workspaces.ts。
   const sections = useMemo(
-    () => deriveSections(workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses),
-    [workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses],
+    () => deriveSections(workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses, preferences.sessionSort, preferences.projectScope, preferences.shownWorkspaceIds, activityTimes),
+    [workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses, preferences.sessionSort, preferences.projectScope, preferences.shownWorkspaceIds, activityTimes],
   )
   // 主视图正在显示的会话，供展开的项目列表使用。读与最近会话区同一个辅助函数，
   // 于是两处标同一行。
@@ -524,8 +542,8 @@ export function RailColumn(props: RailColumnProps): ReactNode {
   const rowsForProject = useCallback((row: WorkspaceRow): readonly ProjectSessionRow[] =>
     // `statuses` 与最近会话区读的是同一份 `useSessionStatus` 快照，于是同一个会话
     // 在两个列表里给出相同的状态标记。
-    projectSessionRows(row.sessionIds, byId, language, archivedIds, shownSessionId, statuses),
-  [byId, language, archivedIds, shownSessionId, statuses])
+    projectSessionRows(row.sessionIds, byId, language, archivedIds, shownSessionId, statuses, preferences.sessionSort, activityTimes),
+  [byId, language, archivedIds, shownSessionId, statuses, preferences.sessionSort, activityTimes])
 
   /**
    * 某个会话是否有活跃的定时任务，供行首的时钟标记判定。
@@ -577,7 +595,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         shell,
       })
     }
-    if (open === 'tasks') {
+    if (open === 'tasks' && !hiddenEntryIds.includes('tasks')) {
       return h(TasksFlyout, {
         t,
         toggleSection,
@@ -588,7 +606,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         shell,
       })
     }
-    if (open === 'plugins') {
+    if (open === 'plugins' && !hiddenEntryIds.includes('plugins')) {
       return h(PluginsFlyout, {
         t,
         toggleSection,
@@ -599,7 +617,15 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         shell,
       })
     }
-    if (open === 'mcp') {
+    if (open === 'theme' && !hiddenEntryIds.includes('theme')) {
+      return h(ThemeFlyout, {
+        t,
+        theme,
+        onSelect: (preference) => { props.setTheme(preference) },
+        shell,
+      })
+    }
+    if (open === 'mcp' && !hiddenEntryIds.includes('mcp')) {
       return h(McpFlyout, {
         t,
         toggleSection,
@@ -610,7 +636,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         shell,
       })
     }
-    if (open === 'more') {
+    if (open === 'more' && !hiddenEntryIds.includes('more')) {
       return h(MoreFlyout, {
         t,
         panels: panelEntries,
@@ -619,7 +645,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         shell,
       })
     }
-    if (open === 'account') {
+    if (open === 'account' && !hiddenEntryIds.includes('account')) {
       return h(AccountFlyout, {
         t,
         seat: accountSeat,
@@ -638,6 +664,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     open,
     activePanelId,
     accountSeat,
+    hiddenEntryIds,
     revealed,
     onScheduleOpen: scheduleOpen,
     onCancelClose: cancelClose,
@@ -663,38 +690,4 @@ export function RailColumn(props: RailColumnProps): ReactNode {
     onDismissFlyout: dismiss,
     flyout: flyoutNode,
   })
-}
-
-/**
- * 用 `useSyncExternalStore` 订阅本插件自己的一个可观察快照。
- * @param source - 暴露 getSnapshot/subscribe 的对象。
- * @param selector - 把快照映射成被订阅的切片。
- * @returns 选中的切片。
- */
-function useObservable<T, Slice>(
-  source: { getSnapshot(): T; subscribe(listener: () => void): () => void },
-  selector: (snapshot: T) => Slice,
-): Slice {
-  const read = useCallback(() => selector(source.getSnapshot()), [source, selector])
-  return useSyncExternalStore(source.subscribe, read, read)
-}
-
-/**
- * 读取持久化的置顶工作区 id（独立函数，便于 hook 初始化器调用）。
- * @returns 存储里的置顶 id 数组，或 undefined。
- */
-function readStorePins(): readonly string[] | undefined {
-  const stored = readStoreField('pinnedWorkspaceIds')
-  return Array.isArray(stored) ? stored.map(String) : undefined
-}
-
-import { readStore } from '../preferences.ts'
-
-/**
- * 从持久化状态里取一个字段。
- * @param key - 字段名。
- * @returns 该字段的值。
- */
-function readStoreField(key: 'pinnedWorkspaceIds'): unknown {
-  return readStore()[key]
 }

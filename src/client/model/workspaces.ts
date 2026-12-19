@@ -3,8 +3,8 @@
  *
  * 两种列表共享宿主 `ui-workspace/tree.ts` 的 `sessionVisible` 前两条规则
  * （**子代理会话不可见**、**空白会话只留当前那个**），区别只在归档与排序：
- *   - 项目成员（`projectSessionRows`）：归档照列并标注，按宿主 `sessionIds` 顺序；
- *   - 最近会话（`deriveSections`）：排除归档，按更新时间倒序。
+ *   - 项目成员（`projectSessionRows`）：归档照列并标注，默认按更新时间倒序（最新在前，设置可改）；
+ *   - 最近会话（`deriveSections`）：排除归档，默认按更新时间倒序（最新在前，设置可改）。
  *
  * 状态标记同理同源：两者都经 `sessionStatusOf` 与 `statusEntryReader`，
  * `idle` 之外的状态在哪个列表里读到的都一样。
@@ -14,6 +14,7 @@
  */
 import { PAGE_SIZE_AUTO_MAX, STATUS_MARK_RANK } from './constants.ts'
 import { relativeTime, sessionStatusOf, shortPath } from './formatting.ts'
+import { DEFAULT_SESSION_SORT, sortSessionRows } from './preferences.ts'
 import type {
   ProjectSessionRow,
   RailSections,
@@ -21,8 +22,10 @@ import type {
   SessionById,
   SessionId,
   SessionListStateLike,
+  SessionSortOrder,
   SessionStatusLike,
   SessionStatusSnapshotLike,
+  ProjectScope,
   SessionMark,
   SessionSummaryLike,
   WorkspaceRow,
@@ -46,6 +49,29 @@ function statusEntryReader(
     if (statuses instanceof Map) return statuses.get(id)
     return (statuses as Readonly<Record<string, SessionStatusLike | null | undefined>>)[id]
   }
+}
+
+/**
+ * 一条会话的「有效更新时间」。
+ *
+ * 宿主的 `SessionSummary.updatedAt = max(createdAt, lastPromptAt)`，而 `lastPromptAt`
+ * 只在 `user/message` 且 `source.kind === 'user'` 时推进；定时任务投递的消息
+ * `source.kind === 'schedule'` 不会改它。于是任务跑完后会话的宿主更新时间仍停在
+ * 上一次人工提问上，列表会把它排到很后面，除非自动水位把它顶出来。
+ *
+ * 有效时间取「宿主 updatedAt」与「该会话最近一次定时投递时刻」的较大者：任务
+ * 投递同样是一次真实的新消息，应当让它排到前面并显示「刚刚」。
+ * @param entry - 会话摘要。
+ * @param activityTimes - 由任务目录汇总的会话 id → 最近投递时刻。
+ * @returns epoch 毫秒；都缺失时为 0。
+ */
+function effectiveUpdatedAt(
+  entry: SessionSummaryLike,
+  activityTimes?: ReadonlyMap<string, number> | null,
+): number {
+  const raw = typeof entry.updatedAt === 'number' && Number.isFinite(entry.updatedAt) ? entry.updatedAt : 0
+  const activity = activityTimes === null || activityTimes === undefined ? undefined : activityTimes.get(String(entry.id))
+  return typeof activity === 'number' && Number.isFinite(activity) && activity > raw ? activity : raw
 }
 
 /**
@@ -83,7 +109,10 @@ function statusEntryReader(
  * @param shownSessionId - 主视图正在显示的会话；用于打标记，并决定哪个空白会话保留。
  * @param statuses - `useSessionStatus` 的快照（以 SessionId 为键）；宿主未注入时缺席，
  *   此时退回 `SessionSummary.running`，与最近会话区同一兜底。
- * @returns 行数组：不排序，除子代理、非当前的空白会话外不过滤；缺摘要的成员被丢弃，
+ * @param sort - 会话排序规则，默认按更新时间倒序（最新在前）。
+ * @param activityTimes - 会话 id → 最近定时投递时刻；用于修正定时任务会话的
+ *   有效更新时间（见 `effectiveUpdatedAt`）。
+ * @returns 行数组：除子代理、非当前的空白会话外不过滤；缺摘要的成员被丢弃，
  *   因此长度可能小于传入的成员数（空项目返回零行，由渲染层显示空态）。
  */
 export function projectSessionRows(
@@ -93,6 +122,8 @@ export function projectSessionRows(
   archivedIds?: readonly SessionId[] | null | undefined,
   shownSessionId?: SessionId | undefined,
   statuses?: SessionStatusSnapshotLike | null | undefined,
+  sort: SessionSortOrder = DEFAULT_SESSION_SORT,
+  activityTimes?: ReadonlyMap<string, number> | null | undefined,
 ): ProjectSessionRow[] {
   if (!Array.isArray(sessionIds)) return []
   const summaries = byId !== null && byId !== undefined && typeof byId === 'object' ? byId : {}
@@ -120,10 +151,12 @@ export function projectSessionRows(
     if (entry.origin === 'subagent') continue
     // 宿主规则二：空白会话里只有当前那一个可见（spec-0.5.1 §3）。
     if (entry.blank === true && id !== shownSessionId) continue
+    const updatedAt = effectiveUpdatedAt(entry, activityTimes)
     rows.push({
       id,
       title: entryDisplayTitle(entry, id),
-      meta: relativeTime(entry.updatedAt, language),
+      meta: relativeTime(updatedAt, language),
+      updatedAt,
       archived: archived.has(id),
       current: id === shownSessionId,
       // 与最近会话行同一判定：宿主状态快照优先，缺席时退回 summary.running。
@@ -138,7 +171,8 @@ export function projectSessionRows(
     // 「项目里少了一条会话」有迹可循（CODING_STANDARDS §6）。
     console.info('[dsh-sidebar-rail] project sessions: %d of %d members had no summary', missing, total)
   }
-  return rows
+  // 会话排序规则：由设置页配置，默认按更新时间倒序（最新在前）。
+  return sortSessionRows(rows, sort, language)
 }
 
 /**
@@ -335,6 +369,11 @@ export function projectStatusOf(
  * @param panelCovering - 非会话面板是否盖住了会话区。
  * @param statuses - `useSessionStatus` 的快照（以 SessionId 为键的 Map）；
  *   宿主未注入该 hook 时缺席。
+ * @param sort - 会话排序规则，默认按更新时间倒序（最新在前）。
+ * @param projectScope - `all`（默认）展示全部项目；`selected` 只展示 `shownIds` 里的项目。
+ * @param shownIds - `projectScope === 'selected'` 时选中的工作区 id。
+ * @param activityTimes - 会话 id → 最近定时投递时刻；用于修正定时任务会话的
+ *   有效更新时间（见 `effectiveUpdatedAt`）。
  * @returns 置顶行、普通行与最近会话行。每条最近行都带 `status`，
  *   让渲染层画出宿主的状态标记。最近行**不截条数**：全部返回，分页由渲染层的
  *   水位决定（spec-0.5.1 §4）。
@@ -347,16 +386,36 @@ export function deriveSections(
   language?: string | null | undefined,
   panelCovering?: boolean,
   statuses?: SessionStatusSnapshotLike | null | undefined,
+  sort: SessionSortOrder = DEFAULT_SESSION_SORT,
+  projectScope: ProjectScope = 'all',
+  shownIds?: readonly string[] | null | undefined,
+  activityTimes?: ReadonlyMap<string, number> | null | undefined,
 ): RailSections {
   const list = Array.isArray(items) ? items : []
   const pinnedRank = new Map<string, number>(
     (Array.isArray(pinnedIds) ? pinnedIds : []).map((id, index) => [String(id), index]),
   )
+  const selected = new Set<string>(Array.isArray(shownIds) ? shownIds.map(String) : [])
+  /** 一个工作区是否应在侧栏展示：全部范围恒真，指定范围只在选中集合里。 */
+  const shown = (id: string): boolean => projectScope !== 'selected' || selected.has(id)
+  // 未展示项目旗下的会话同时从「最近会话」里排除：设置页的承诺是「项目及其会话
+  // 都不出现在图标轨中」。只把未展示工作区的成员 id 收进来；不属于任何工作区的
+  // 会话不受影响。
+  const hiddenSessionIds = new Set<SessionId>()
+  if (projectScope === 'selected') {
+    for (const item of list) {
+      if (item === null || item === undefined) continue
+      if (shown(String(item.workspaceId))) continue
+      if (!Array.isArray(item.sessionIds)) continue
+      for (const raw of item.sessionIds) hiddenSessionIds.add(String(raw))
+    }
+  }
   const archived = new Set<SessionId>(Array.isArray(archivedIds) ? archivedIds : [])
   const pinnedRows: WorkspaceRow[] = []
   const normalRows: WorkspaceRow[] = []
   for (const item of list) {
     if (item === null || item === undefined) continue
+    if (!shown(String(item.workspaceId))) continue
     const row: WorkspaceRow = {
       id: item.workspaceId,
       // 浮层只显示工作区名：路径副标题会让每行变两行高，且重复了名称已经
@@ -379,11 +438,13 @@ export function deriveSections(
     // 旧实现把所有 blank 都跳过，把当前那个也一起藏了。
     if (entry.blank === true && entry.id !== shownSessionId) continue
     if (archived.has(entry.id)) continue
+    if (hiddenSessionIds.has(entry.id)) continue
+    const updatedAt = effectiveUpdatedAt(entry, activityTimes)
     recentRows.push({
       id: entry.id,
       title: entryDisplayTitle(entry, entry.id),
-      meta: relativeTime(entry.updatedAt, language),
-      updatedAt: typeof entry.updatedAt === 'number' && Number.isFinite(entry.updatedAt) ? entry.updatedAt : 0,
+      meta: relativeTime(updatedAt, language),
+      updatedAt,
       active: entry.id === shownSessionId,
       // 渲染层据此画状态标记；`idle` 什么都不画。
       status: sessionStatusOf(entry, statusOf(entry.id)),
@@ -392,8 +453,8 @@ export function deriveSections(
       blank: entry.blank === true,
     })
   }
-  recentRows.sort((a, b) => b.updatedAt - a.updatedAt)
-  return { pinnedRows, normalRows, recentRows }
+  // 最近会话的排序规则由设置页配置：默认按更新时间倒序（最新在前）。
+  return { pinnedRows, normalRows, recentRows: sortSessionRows(recentRows, sort, language) }
 }
 
 /**

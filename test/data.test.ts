@@ -46,6 +46,8 @@ import {
   listPluginBundles,
   pickedDirectory,
   remoteOutcome,
+  sessionActivityTimes,
+  subscribeScheduleChanged,
   taskNextRun,
 } from '../src/client/model/remote.ts'
 import {
@@ -100,6 +102,90 @@ const WORKSPACES = [
   { workspaceId: 'ws2', title: 'Beta', path: '/repo/beta', sessionIds: ['s3'] },
   { workspaceId: 'ws3', title: 'Gamma', path: '/repo/gamma', sessionIds: [] },
 ]
+
+test('normalizeTasks: carries the last successful delivery time from lastDelivery', () => {
+  // 宿主 ScheduleCatalogEntry.lastDelivery.deliveredAt 是投递落库的确认时刻；
+  // SessionSummary.updatedAt 不认 schedule 来源的消息，这一字段是任务会话
+  // 「刚刚还在活动」的唯一可用事实。
+  const rows = normalizeTasks({ ok: true, value: [
+    { id: 'a', title: 'A', lastDelivery: { scheduledAt: '2026-12-19T01:00:00.000Z', deliveredAt: '2026-12-19T01:00:00.451Z', messageId: 'm', targetSessionId: 's1' } },
+    { id: 'b', title: 'B' },
+  ] })
+  assert.equal(rows[0]!.lastDeliveredAt, Date.parse('2026-12-19T01:00:00.451Z'))
+  assert.equal(rows[0]!.lastDeliveryTargetSessionId, 's1')
+  assert.equal(rows[1]!.lastDeliveredAt, undefined)
+})
+
+test('sessionActivityTimes: keeps the latest delivery per target session; ignores junk', () => {
+  const tasks = normalizeTasks({ ok: true, value: [
+    { id: 'a', title: 'A', lastDelivery: { scheduledAt: '2026-12-19T01:00:00.000Z', deliveredAt: '2026-12-19T01:00:00.000Z', targetSessionId: 's1' } },
+    { id: 'b', title: 'B', lastDelivery: { scheduledAt: '2026-12-19T02:00:00.000Z', deliveredAt: '2026-12-19T02:00:00.000Z', targetSessionId: 's1' } },
+    { id: 'c', title: 'C', lastDelivery: { scheduledAt: '2026-12-19T03:00:00.000Z', deliveredAt: '2026-12-19T03:00:00.000Z', targetSessionId: 's2' } },
+    { id: 'd', title: 'D', involvedSessionIds: ['creator'] },
+    { id: 'e', title: 'E', lastDelivery: { targetSessionId: 's3' } },
+    { id: 'f', title: 'F', lastDelivery: { deliveredAt: '2026-12-19T04:00:00.000Z' } },
+  ] })
+  const times = sessionActivityTimes(tasks)
+  assert.equal(times.get('s1'), Date.parse('2026-12-19T02:00:00.000Z'), 'the newest delivery wins')
+  assert.equal(times.get('s2'), Date.parse('2026-12-19T03:00:00.000Z'))
+  assert.equal(times.has('creator'), false, 'involved sessions are not delivery targets')
+  assert.equal(times.has('s3'), false, 'a delivery without deliveredAt is ignored')
+  assert.equal(sessionActivityTimes(undefined).size, 0)
+})
+
+test('deriveSections: a session delivered to by a task sorts by its delivery time', () => {
+  // 回归锁：定时任务投递的 source.kind 是 schedule，宿主不推进 SessionSummary.updatedAt。
+  // 若不看 lastDelivery.deliveredAt，这个会话会一直按旧 updatedAt 排在展示数量之后。
+  const workspaces = [{ workspaceId: 'w1', title: 'Alpha', sessionIds: ['task', 'other'] }]
+  const byId = {
+    task: session('task', { displayTitle: 'Scheduled', updatedAt: 100 }),
+    other: session('other', { displayTitle: 'Other', updatedAt: 500 }),
+  }
+  const activityTimes = new Map([['task', 1000]])
+  const sections = deriveSections(workspaces, { byId }, [], [], 'en', false, undefined, 'updated-desc', 'all', undefined, activityTimes)
+  assert.deepEqual(sections.recentRows.map((r) => r.id), ['task', 'other'])
+  assert.equal(sections.recentRows[0]!.updatedAt, 1000, 'the effective update time is used for sorting')
+  // 没有投递时刻时按宿主 updatedAt 排。
+  const plain = deriveSections(workspaces, { byId }, [], [], 'en', false)
+  assert.deepEqual(plain.recentRows.map((r) => r.id), ['other', 'task'])
+})
+
+test('projectSessionRows: a task-delivered session sorts by its effective update time too', () => {
+  const byId = {
+    task: session('task', { updatedAt: 100 }),
+    other: session('other', { updatedAt: 500 }),
+  }
+  const activityTimes = new Map([['task', 1000]])
+  const rows = projectSessionRows(['task', 'other'], byId, 'en', [], undefined, undefined, 'updated-desc', activityTimes)
+  assert.deepEqual(rows.map((r) => r.id), ['task', 'other'])
+  assert.equal(rows[0]!.updatedAt, 1000)
+})
+
+test('subscribeScheduleChanged: forwards to remote.$on and returns its disposer', () => {
+  let seen: string | undefined
+  let listener: (() => void) | undefined
+  const dispose = () => { seen = 'disposed' }
+  const remote = { $on(event: string, next: () => void) { seen = event; listener = next; return dispose } }
+  let fired = 0
+  const off = subscribeScheduleChanged(remote, () => { fired += 1 })
+  assert.equal(seen, 'schedule/changed')
+  listener?.()
+  assert.equal(fired, 1)
+  off()
+  assert.equal(seen, 'disposed')
+})
+
+test('subscribeScheduleChanged: degrades to a no-op when the capability is absent or throws', () => {
+  let fired = 0
+  const noop = subscribeScheduleChanged(null, () => { fired += 1 })
+  noop(); noop()
+  assert.equal(fired, 0)
+  const missing = subscribeScheduleChanged({}, () => { fired += 1 })
+  missing()
+  const broken = subscribeScheduleChanged({ $on() { throw new Error('no events channel') } }, () => { fired += 1 })
+  broken()
+  assert.equal(fired, 0, 'a missing event channel must not break the rail')
+})
 
 test('deriveSections: pinned workspaces lead, in pin order', () => {
   const sections = deriveSections(WORKSPACES, { byId: {} }, [], ['ws3', 'ws1'], 'en')
@@ -290,9 +376,9 @@ test('pickedDirectory: an absolute path is required, a relative one is a failure
   assert.equal(pickedDirectory('/repo/alpha').kind, 'picked')
 })
 
-test('projectSessionRows: lists every member in host order, keeping archived rows', () => {
-  // 项目展开要回答「这个项目里到底有什么」：归档会话照列并打标记，也不截条数，
-  // 顺序照抄 sessionIds（spec 3.2）。子代理会话的过滤见下一条用例。
+test('projectSessionRows: lists every member, newest first by default, keeping archived rows', () => {
+  // 项目展开要回答「这个项目里到底有什么」：归档会话照列并打标记，也不截条数。
+  // 默认按更新时间倒序（最新在前，设置可改）；子代理会话的过滤见下一条用例。
   // 空白会话的可见性见后面两条用例（只保留当前那个）。
   const byId = {
     s1: session('s1', { displayTitle: 'first', updatedAt: 10 }),
@@ -300,9 +386,11 @@ test('projectSessionRows: lists every member in host order, keeping archived row
     s3: session('s3', { updatedAt: 20 }),
   }
   const rows = projectSessionRows(['s1', 's3', 's2'], byId, 'en')
-  assert.deepEqual(rows.map((r) => r.id), ['s1', 's3', 's2'], 'host order, not sorted by time')
+  assert.deepEqual(rows.map((r) => r.id), ['s2', 's3', 's1'], 'newest first by default')
   assert.equal(rows.length, 3, 'non-blank members are all listed')
   assert.equal(rows[1]!.title, 'title-s3')
+  const oldestFirst = projectSessionRows(['s1', 's3', 's2'], byId, 'en', [], undefined, undefined, 'updated-asc')
+  assert.deepEqual(oldestFirst.map((r) => r.id), ['s1', 's3', 's2'], 'oldest first can be selected explicitly')
 })
 
 test('projectSessionRows: subagent children are hidden, matching the host sessionVisible rule', () => {
@@ -317,7 +405,7 @@ test('projectSessionRows: subagent children are hidden, matching the host sessio
     s2: session('s2', { updatedAt: 30 }),
   }
   const rows = projectSessionRows(['s1', 'child', 's2'], byId, 'en', [], 's1')
-  assert.deepEqual(rows.map((r) => r.id), ['s1', 's2'], 'the subagent child produces no row')
+  assert.deepEqual(rows.map((r) => r.id), ['s2', 's1'], 'the subagent child produces no row; newest first by default')
 })
 
 test('projectSessionRows: an absent or junk origin never hides a real session', () => {
@@ -342,9 +430,9 @@ test('projectSessionRows: the current blank session stays visible', () => {
     blankCur: session('blankCur', { blank: true, updatedAt: 20 }),
   }
   const rows = projectSessionRows(['s1', 'blankCur'], byId, 'en', [], 'blankCur')
-  assert.deepEqual(rows.map((r) => r.id), ['s1', 'blankCur'])
-  assert.equal(rows[1]!.current, true, 'the surviving blank row is the current one')
-  assert.equal(rows[1]!.title, 'title-blankCur')
+  assert.deepEqual(rows.map((r) => r.id), ['blankCur', 's1'], 'newest first by default')
+  assert.equal(rows[0]!.current, true, 'the surviving blank row is the current one')
+  assert.equal(rows[0]!.title, 'title-blankCur')
 })
 
 test('projectSessionRows: other blank sessions are hidden', () => {
@@ -400,7 +488,8 @@ test('projectSessionRows: rows carry the host status mark, like recent rows', ()
   const rows = projectSessionRows(['run', 'wait', 'done', 'idle'], byId, 'en', [], undefined, statuses)
   assert.deepEqual(
     rows.map((r) => [r.id, r.status]),
-    [['run', 'ongoing'], ['wait', 'warning'], ['done', 'done'], ['idle', 'idle']],
+    [['idle', 'idle'], ['done', 'done'], ['wait', 'warning'], ['run', 'ongoing']],
+    'newest first by default',
   )
 })
 
@@ -445,7 +534,7 @@ test('deriveSections: normal rows keep host order when nothing is pinned', () =>
   assert.deepEqual(sections.normalRows.map((r) => r.id), ['ws1', 'ws2', 'ws3'])
 })
 
-test('deriveSections: recent sessions are newest-first, filtered, and untruncated', () => {
+test('deriveSections: recent sessions default to newest-first, filtered, and untruncated', () => {
   const byId: Record<string, SessionSummaryLike> = {}
   for (let i = 0; i < 14; i += 1) byId[`s${i}`] = session(`s${i}`, { updatedAt: i * 10 })
   byId.archived = session('archived', { updatedAt: 999 })
@@ -458,9 +547,15 @@ test('deriveSections: recent sessions are newest-first, filtered, and untruncate
   // 过滤仍然生效：归档/非当前空白/子代理都不出现。
   const ids = sections.recentRows.map((row) => row.id)
   assert.ok(!ids.includes('archived') && !ids.includes('blank') && !ids.includes('sub'))
-  // 倒序：最新在前，且一条都不截断。
+  // 默认按更新时间倒序（最新在前）：一条都不截断。
   assert.deepEqual(ids.slice(0, 3), ['s13', 's12', 's11'])
   assert.deepEqual(ids.at(-1), 's0')
+  // 排序规则可切换为正序（最早在前）。
+  const oldest = deriveSections(WORKSPACES, { byId }, ['archived'], [], 'en', false, undefined, 'updated-asc')
+  assert.deepEqual(oldest.recentRows.slice(0, 3).map((r) => r.id), ['s0', 's1', 's2'])
+  // 标题排序。
+  const titled = deriveSections(WORKSPACES, { byId }, ['archived'], [], 'en', false, undefined, 'title-asc')
+  assert.deepEqual(titled.recentRows.slice(0, 3).map((r) => r.id), ['s0', 's1', 's10'])
 })
 
 test('deriveSections: the current blank session stays in recent rows', () => {
@@ -490,6 +585,8 @@ test('deriveSections: other blank sessions are hidden from recent rows', () => {
   }
   const sections = deriveSections(WORKSPACES, sessions, [], [], 'en', false)
   assert.deepEqual(sections.recentRows.map((r) => r.id), ['blankCur', 'normal'])
+  const oldest = deriveSections(WORKSPACES, sessions, [], [], 'en', false, undefined, 'updated-asc')
+  assert.deepEqual(oldest.recentRows.map((r) => r.id), ['normal', 'blankCur'])
 })
 
 test('currentSessionId: a covering panel clears the highlight', () => {

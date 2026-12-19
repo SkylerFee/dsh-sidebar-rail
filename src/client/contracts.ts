@@ -9,6 +9,8 @@ import type {
   AccountSeatWithExtras,
   SessionListStateLike,
   SessionStatusSnapshotLike,
+  ThemePreference,
+  ThemeSnapshotLike,
   WorkspaceViewLike,
 } from './model/types.ts'
 import type { ObservableSource } from './host-adapter.ts'
@@ -44,10 +46,22 @@ export interface RailInjectFace {
   locale: ObservableSource<{ readonly active: string }>
   /** 读取定时任务目录；服务缺席时 resolve null。 */
   scheduleCatalog(): Promise<unknown>
+  /**
+   * 订阅宿主的定时任务变更事件（`remote.$on('schedule/changed')`）。
+   *
+   * 任务投递、编辑与删除后触发；订阅方据此重读任务目录。无法订阅时返回空清理函数。
+   * @param listener - 收到变更通知时调用。
+   * @returns 取消订阅的函数。
+   */
+  scheduleWatch(listener: () => void): () => void
   /** 读取 bundle 列表；服务缺席时 resolve null。 */
   pluginInventory(): Promise<unknown>
   /** 读取账号座位（登录态、头像、余额与链接）。 */
   accountSeat(): Promise<AccountSeatWithExtras>
+  /** 宿主主题快照源（ui-theme 的偏好与版本号）；服务缺席时为不可用快照。 */
+  readonly theme: ObservableSource<ThemeSnapshotLike>
+  /** 切换宿主界面主题偏好；写入宿主 ui-theme 的持久化设置。 */
+  setTheme(preference: ThemePreference): void
   /**
    * 订阅宿主 MCP 服务器列表（`remote.connectors.watchServers` 流）。
    *

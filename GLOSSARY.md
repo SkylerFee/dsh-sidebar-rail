@@ -76,7 +76,7 @@ enabled === true && official !== true && installed !== false && availability !==
 | --- | --- | --- |
 | **置顶** | 被置顶的项目 | 插件本地 `pinnedWorkspaceIds` |
 | **项目** | 其余全部项目 | 宿主工作区列表，宿主顺序 |
-| **最近会话** | 全部工作区里的最近会话（空白会话只保留当前那个） | 宿主会话列表，`updatedAt` 倒序，分页显示 |
+| **最近会话** | 全部工作区里的最近会话（空白会话只保留当前那个） | 宿主会话列表 + 任务投递时刻，按**有效更新时间**排序（默认倒序），分页显示 |
 
 一个项目**只会出现在其中一处**：置顶了就从「项目」区移走。三个分区都可展开/收起，收起状态**不持久化**（每次打开浮层都是全展开）。
 
@@ -139,7 +139,7 @@ enabled === true && official !== true && installed !== false && availability !==
 
 ## MCP 服务 mcpservers
 
-「MCP 服务」浮层（图标轨第 5 个入口）：列出宿主连接器页里的自定义 MCP 服务器（profile 里 `@deepseek-ai/dsh-mcp-manager/server` 的每一行），并允许开/关每一台。
+「MCP 服务」浮层（图标轨 MCP 服务入口）：列出宿主连接器页里的自定义 MCP 服务器（profile 里 `@deepseek-ai/dsh-mcp-manager/server` 的每一行），并允许开/关每一台。
 
 - **数据源**：`dsh-client-ui-connectors` 的私有 remote `connectors/watchServers` 推送流——每帧 `{available, revision, servers:[{id,name,state,error,raw.transport,inherited}]}`；`state` 是宿主归一过的三态：`on` / `off` / `failed`。
 - **开关**：`connectors/setServerEnabled(id, enabled, revision)`，必须带最新一帧的 `revision`（过期会得 `connectors/conflict`，UI 提示重试）。返回的是 `RemoteResult` 帧（`{ok:true}` / `{ok:false,error}`），**不抛异常**。
@@ -147,6 +147,25 @@ enabled === true && official !== true && installed !== false && availability !==
 - **分区**：「已启用」（`on`）、「未启用」（`off`）、「启动失败」（`failed`）——失败放最后，不打断正常条目。
 - **官方 / 自定义**：宿主 `inherited` 为 `true` 的行来自 bundle 等组合层，标「官方」；为 `false` 的行由 profile 补丁添加，标「自定义」。
 - **边界**：`remote.connectors` 非宿主公开契约（owner-only，UI 插件自己挂载的命名空间）；缺席/超时/失败都落可见失败态，并从浮层提供「打开面板」回到宿主连接器页。ADR-0005 第 6 条是它的唯一例外记录。
+
+## 界面主题 appearance theme
+
+宿主 `ui-theme` 服务持有的持久化偏好：`light`（浅色）、`dark`（深色）与 `system`（跟随系统，默认）。本插件只镜像读取与转发写入，不把它存进 `dsh.sidebar-rail.v1`。只在图标轨「界面主题」浮层里切换，设置页不提供主题项；宿主缺少主题服务时浮层显示不可用文案。
+
+## 侧栏入口展示 rail entry visibility
+
+设置页「侧栏展示的图标」用 `hiddenEntryIds`（`dsh.sidebar-rail.v1`）记录被隐藏的非工作区入口：`tasks`（定时任务）、`plugins`（插件）、`mcp`（MCP 服务）、`theme`（界面主题）、`more`（更多）、`account`（账号与设置）。
+
+- 默认空数组＝全部展示；**`workspace`（工作区）始终展示，不能隐藏**。
+- 隐藏只影响图标轨上的入口按钮；该入口正开着的浮层会立即关闭，其余入口顺序不变。工作区浮层里的行内标记（例如任务时钟）不受影响。
+- 隐藏列表可一键恢复（清空 `hiddenEntryIds`），不影响项目范围、排序、置顶等其它偏好。
+## 有效更新时间 effective update time
+
+`max(SessionSummary.updatedAt, 该会话最近一次任务投递时刻 lastDelivery.deliveredAt)`。
+
+宿主的 `updatedAt = max(createdAt, lastPromptAt)`，而 `lastPromptAt` 只在 `user/message` 且 `source.kind === 'user'` 时推进；定时任务投递的 `source.kind` 是 `'schedule'`，所以**任务跑完会话的 `updatedAt` 不变**。插件按 `lastDelivery.targetSessionId` 把投递时刻归属到会话（多个任务取最新），用它作为该会话的有效更新时间：排序与相对时间都用它，于是任务每投递一次，目标会话就按更新时间规则正常排到前面。`involvedSessionIds` 里仅创建/编辑任务的会话没有收到投递，不参与；暂停/已结束任务留下的投递记录仍计入。实现见 `model/workspaces.ts` 的 `effectiveUpdatedAt` 与 `model/remote.ts` 的 `sessionActivityTimes`。
+
+配套：订阅 `remote.$on('schedule/changed')`，投递落库后重读任务目录（保留已就绪的行、不闪加载态）；订阅不可用时退化为只在打开浮层时读一次。
 
 ## 定时任务标记 scheduled-task mark
 
@@ -171,3 +190,13 @@ enabled === true && official !== true && installed !== false && availability !==
 「未启用」**只包含已安装但被关闭的包**，不列尚未安装的官方按需插件（`availability === 'missing'` 的那些）。数据源同样是 `pluginManager/listBundles`。
 
 点击条目打开插件管理面板。
+
+## 侧栏图标轨设置 sidebar rail settings
+
+宿主设置面板里的本插件分区（`settings.section`，`id: 'dsh-sidebar-rail'`、`order: 30`、标签 thunk 跟随 locale）。与轨共享同一个存储键 `dsh.sidebar-rail.v1`，改完即时生效：
+
+- **默认展示会话数量** `recentCount`：每个会话列表默认展示的非空白会话条数，1–100，默认 10；也是「显示更多」每次增加的步长。
+- **会话排序规则** `sessionSort`：最近会话与展开项目中的会话共用；`updated-desc`（默认，最新在前）/ `updated-asc`（最早在前）/ `title-asc`（标题字母序）。
+- **项目展示范围** `projectScope`：默认 `all` 展示全部项目；选 `selected`（「仅指定项目」）后，`shownWorkspaceIds` 里的项目才在侧栏展示，未选中的项目及其会话不进入图标轨，不删除宿主数据。首次切到 `selected`（存储里还没有该字段）时初始选中全部工作区；清空后保持为空、不展示任何项目。
+
+宿主 `settings.section` 槽从 0.2.1-rc.5 起就存在；插件只增量注册自己的 id，不动宿主分区。

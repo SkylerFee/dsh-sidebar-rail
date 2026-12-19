@@ -57,7 +57,7 @@
 
 本次只换源码形态与工具链。以下产品与宿主约束**全部继续有效**，写进 `AGENTS.md` 硬约束，不因引入构建而放宽：
 
-1. 不替换宿主 `sidebar` 单槽；轨只通过 `shell.overlay` 增量注册，条目 ID 仍是 `dsh-sidebar-rail.rail`，设置块仍注册到 `plugins.bundle.config`。
+1. 不替换宿主 `sidebar` 单槽；轨只通过 `shell.overlay` 增量注册，条目 ID 仍是 `dsh-sidebar-rail.rail`。设置界面注册到宿主公开的 `settings.section`（独立 id `dsh-sidebar-rail`），不再使用旧的 `plugins.bundle.config` 插件详情页设置块。
 2. 不改宿主栅格列宽，不用 `!important` 覆盖宿主样式；浮轨只能 `createPortal(document.body)` + `position: fixed`。
 3. 轨默认隐藏（`translateX(-100%)`），由 12px 热区或键盘焦点唤出，不得改回常驻显示。
 4. 窄窗判定仍是可单测的纯函数（阈值 768），不得改回 CSS 媒体查询。

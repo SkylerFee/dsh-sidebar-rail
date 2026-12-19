@@ -27,7 +27,7 @@
 | Linux Desktop | 宿主保留 56px 折叠轨 | 不渲染（列宽探测自动让位） |
 | Web（任意系统） | 宿主自带折叠轨 | 不渲染。2026-12-01 调研确认「隐藏宿主轨、插件接管」在插件侧无干净路径（宿主把折叠列宽硬编码为 TS 常量 `SIDEBAR_COLLAPSED = 56` 并以内联样式写入 frame，改它即违反硬约束 3；伪造 `data-platform='darwin'` 会炸掉 shortcuts 服务的 desktop 桥检查）。干净解法是宿主一行式 PR（`collapsedWidth` 加公开开关，`data-windows-titlebar` 同款 html 属性机制）；插件可独立交付的上限是「共存模式」。详见 [ADR-0005](adr/0005-host-public-api-boundary.md) 查证表 |
 
-判据是 `document.documentElement.dataset.platform === 'darwin'`、宿主 frame 带 `data-sidebar-collapsed` 且视口宽度 ≥ 768px，任一不成立就 `return null`。插件**没有设置块**：唯一的设置项（可调最近会话条数）在 0.4.0 被分页取代，`plugins.bundle.config` 的注册与 `RailSettings` 组件一并删除。
+判据是 `document.documentElement.dataset.platform === 'darwin'`、宿主 frame 带 `data-sidebar-collapsed` 且视口宽度 ≥ 768px，任一不成立就 `return null`。插件**在宿主设置中提供自己的分区**（`settings.section`，`id: 'dsh-sidebar-rail'`、`order: 30`，标签 thunk 跟随 locale）：可设置默认展示会话数量（1–100，步进与「显示更多」同步）、会话排序规则（默认更新时间倒序，最新在前；另有正序与标题字母序），项目展示范围（默认「全部项目」；选「仅指定项目」后才出现逐个勾选的项目开关与全选/清空），以及「侧栏展示的图标」（工作区始终展示；任务、插件、MCP 服务、更多、账号与设置五个入口可逐个隐藏，默认全部展示；全部隐藏后一键恢复）。旧的插件详情页设置块（`plugins.bundle.config`）不再注册。
 
 ## 2. 挂载点：`shell.overlay` list 槽
 
@@ -158,7 +158,7 @@ transform: translateX(-100%);
 | 轨道显隐 | 12px 热区或轨内焦点唤出；在图标间移动只关闭或切换浮层，导航动作同时收起轨道 | 收起定时器及窗口 `pointermove` 监听随组件清理 |
 | Escape | `open !== null` 时挂 `window` keydown，关闭浮层 | effect cleanup 摘除监听 |
 | 键盘进入 | 顶部功能图标上按 `↓` / `→`，打开浮层并聚焦首个按钮；浮层内 Escape 关闭并返回触发图标 | 焦点只移到当前浮层节点 |
-| 定时任务 / 插件数据 | 每次打开拉取（`idle → loading → ready/failed`），5s 超时或服务不可用进入失败态；Promise resolve 后仍判断 `RemoteResult.ok`。任务列表在**任务浮层与工作区浮层**都会加载：后者的用途是给会话行标定时任务时钟（`useFlyoutList` 的 `when: ['tasks', 'workspace']`），两个入口共用同一份状态，只取一次 | `live` 标记隔离过期结果，清理超时并重置请求标记，切回入口可重试 |
+| 定时任务 / 插件数据 | 每次打开拉取（`idle → loading → ready/failed`），5s 超时或服务不可用进入失败态；Promise resolve 后仍判断 `RemoteResult.ok`。任务列表在**任务浮层与工作区浮层**都会加载：后者的用途是给会话行标定时任务时钟（`useFlyoutList` 的 `when: ['tasks', 'workspace']`），两个入口共用同一份状态，只取一次。订阅 `remote.$on('schedule/changed')`：投递落库、编辑与删除后静默重读（保留已就绪的行，不闪回 loading），任务触发后排序随之更新；订阅不可用时退化为只在打开时读一次 | `live` 标记隔离过期结果，清理超时并重置请求标记，切回入口可重试；`$on` 返回的清理函数在关闭浮层或卸载时调用 |
 | 账号数据 | 组件挂载后读取登录态；登录时并行读取 profile 与余额，各自保留失败占位。**按 PRD 非目标，不订阅 `account/watch`**，挂载期间切换登录态不会自动刷新，完整信息以宿主账号页为准 | 清理后忽略晚到结果 |
 | 槽注册与订阅 | `ctx.effect(...)` 包裹 overlay 注册、locale 字典、panel 条目订阅、locale 订阅 | effect dispose 自动回收 |
 | 样式 | `<style data-dsh-sidebar-rail>` 注入 `head` | 卸载时 `style.remove()` |
@@ -177,7 +177,7 @@ transform: translateX(-100%);
 | 归档会话 | `useWorkspaces(state => state.archivedSessionIds)` |
 | 当前面板 | `usePanelInfo(info => info.activePanelId)` |
 | 其他面板条目 | `ctx.slots.entriesOfSlot('sidebar.panellist')` + `ctx.slots.subscribe`（只读别人声明的槽，不注册、不声明） |
-| 定时任务 | `ctx.get('remote.schedule')?.catalog()`（可选，失败降级）。打开任务浮层或工作区浮层时各取一次；归一化时额外读出 `involvedSessionIds` / `target` / `lastDelivery.targetSessionId` / `status`，供会话行的时钟标记判定，**不新增远程调用** |
+| 定时任务 | `ctx.get('remote.schedule')?.catalog()`（可选，失败降级）。打开任务浮层或工作区浮层时各取一次，并订阅 `schedule/changed` 在变化时重读；归一化时额外读出 `involvedSessionIds` / `target` / `lastDelivery.targetSessionId` / `lastDelivery.deliveredAt` / `status`，供会话行的时钟标记与**有效更新时间**判定，**不新增远程调用** |
 | 插件 | `ctx.get('remote.pluginManager')?.listBundles()`（可选）。用 bundle 列表而非 `pluginInventory/list`：只有它带 `official` 与 `availability`，这是宿主区分「自带 / 用户安装」的结构化依据 |
 | 账号头像与余额 | `remote.account.getState()` 判登录态；登录后用 `getProfile(metadata)` 与 `getBalance(metadata)` 读取头像、主钱包和赠金钱包；元数据版本取自 `__DSH_BOOT__.release.version` |
 | 账号链接 | 宿主账号状态提供的用量及充值地址，只接受绝对 http(s) 链接，使用新窗口打开 |
@@ -194,18 +194,23 @@ transform: translateX(-100%);
 | 段 | 规则 | 排序 |
 | --- | --- | --- |
 | 置顶项目 | 命中 `pinnedWorkspaceIds` 的工作区 | 置顶顺序（最近置顶在前） |
-| 项目 | 其余工作区 | 宿主返回顺序 |
-| 最近会话 | 未归档、非子代理的会话；空白会话只保留当前那一个 | `updatedAt` 倒序，分页显示：默认 10 条，注意力行自动突破水位，点「显示更多」再 +10 |
+| 项目 | 默认全部工作区；`projectScope: 'selected'` 时只含 `shownWorkspaceIds` 选中的项目 | 宿主返回顺序；展开后的会话按设置页排序规则 |
+| 最近会话 | 未归档、非子代理的会话；空白会话只保留当前那一个；`selected` 范围下未选中项目的成员不进入（默认 `all` 全部进入） | 由设置页的会话排序规则决定（默认按**有效更新时间**倒序，最新在前；可选正序或标题字母序）；分页显示：默认 `recentCount` 条（默认 10，1–100），注意力行自动突破水位，点「显示更多」再 +`recentCount` |
 
 项目展开列表与它共享两条规则：**子代理会话一律不渲染**（宿主 `sessionVisible` 对所有工作区成员生效），**状态标记同源同判定**；注意力水位同样按「运行中 / 有待操作 / 已完成未读 / 当前会话」自动突破。标记实际渲染在行尾，见 §15 的既有勘误。
+
+**有效更新时间**（`effectiveUpdatedAt`）：宿主的 `SessionSummary.updatedAt = max(createdAt, lastPromptAt)`，而 `lastPromptAt` 只在 `user/message` 且 `source.kind === 'user'` 时推进——定时任务投递的 `source.kind` 是 `'schedule'`，所以任务跑完后会话的 `updatedAt` 不变。插件改为取 `max(summary.updatedAt, 任务 lastDelivery.deliveredAt)`（按 `lastDelivery.targetSessionId` 归到该会话，多个任务取最新）；相对时间与排序都用这个有效值，因此任务每触发一次，目标会话就按「更新时间」规则正常排到前面。`involvedSessionIds` 里仅创建/编辑任务的会话没有收到投递，不参与；暂停/已结束任务留下的投递记录仍然计入。
 
 **项目行自身也带状态标记**（`projectStatusOf`）：取该项目旗下会话里最值得注意的那一个（优先级表 `STATUS_MARK_RANK`：待操作 3 > 运行中 2 > 已完成未读 1 > 空闲 0），归档会话不参与；全部空闲时 `idle` 不画任何东西。宿主在项目层级不聚合状态（`GroupNode` 只有 `containsCurrent`，项目行也不画点），因此这一格是本插件新增的能力，视觉上复用会话行同一套点/环。折叠的项目同样参与——收起时正是「扫一眼有没有事」的场合。
 
 位置是**行尾固定槽**（`.dsr-project-status`，紧随其后是新建会话按钮）：`.dsr-row-main` 占满可伸缩宽度，状态槽 `flex:none` 不被长标题挤压，于是图标位置恒定、标题只在真正放不下时省略。`.dsr-project-status:empty { display:none }` 保证 idle 项目不留下空槽。另需注意全局那条 `.dsr-row:hover .dsr-row-title { text-overflow: clip }` 是为**会话**标题的 marquee 准备的——项目标题没有 marquee，已在项目行内把省略号恢复回来，否则悬停时标题会被硬切且看不到省略号。
 
 - 置顶持久化：`localStorage['dsh.sidebar-rail.v1'] = { pinnedWorkspaceIds: string[] }`，行内图钉按钮切换，写入用合并语义（`{ ...readStore(), ...patch }`）。展开的项目存在同一键的 `expandedProjectIds`（0.4.0 起），写入同样走合并语义，两个字段互不覆盖。
-- 列表分页是组件内状态，不落盘：基础 `PAGE_SIZE = 10`，自动提升上限 `PAGE_SIZE_AUTO_MAX = 50`，只升不降，浮层 `dismiss` / `retract` 时复位。实现见 `hooks/use-flyout.ts`（水位控制器）与 `model/workspaces.ts`（`watermarkSlice` / `requiredWatermark`），照抄宿主 `WorkspaceBrowser` 的同名机制。
+- 偏好持久化（设置页与轨共享同一份 `dsh.sidebar-rail.v1` 合并存储）：`recentCount`（默认展示会话数量，默认 10、范围 1–100）、`sessionSort`（`updated-desc` 默认（最新在前）/ `updated-asc` / `title-asc`）、`projectScope`（`all` 默认 / `selected`）与 `shownWorkspaceIds`（`selected` 下要展示的项目 id），以及置顶与展开项目。首次切到 `selected`（存储里还没有 `shownWorkspaceIds`）时初始选中当前全部工作区，避免侧栏突然变空；用户清空后保持为空、不会自动回填；切回 `all` 保留已选集合；`selected` 下空集合就是「什么都不展示」，不悄悄退回全部。旧版的 `hiddenWorkspaceIds` 不再读取。`readPreferences` / `setRecentCount` / `setSessionSort` / `setProjectScope` / `setWorkspaceShown` 写走「先重读、再合并」，并通过同一快照通知设置页与轨刷新。
+- 列表分页是组件内状态，不落盘：基础一页 = 设置里的 `recentCount`（缺省 `PAGE_SIZE = 10`），自动提升上限 `PAGE_SIZE_AUTO_MAX = 50`，只升不降，「显示更多」每次在当前有效水位上再加一页，浮层 `dismiss` / `retract` 时复位。实现见 `hooks/use-flyout.ts`（水位控制器）与 `model/workspaces.ts`（`watermarkSlice` / `requiredWatermark`），照抄宿主 `WorkspaceBrowser` 的同名机制。
 - 折叠状态**不再**由插件持久化：宿主自己持有并持久化，插件只读 `data-sidebar-collapsed`。
+- 侧栏入口展示：`hiddenEntryIds` 记录被隐藏的非工作区入口 id（`tasks` / `plugins` / `mcp` / `theme` / `more` / `account`），默认空数组 = 全部展示；`workspace` 始终展示，无法隐藏。`RailSurface` 按它条件渲染入口；若被隐藏的入口正开着浮层，`RailColumn` 的 effect 会立即 `dismiss()`（入口不在轨上，浮层不能无主残留）。隐藏入口只影响图标，不影响工作区浮层里的定时任务时钟等行内标记。
+- 侧栏入口还包含「界面主题」（`theme`，排在外链 MCP 之后、更多之前）：浮层列出浅色/深色/跟随系统三项。主题读写**只经宿主 ui-theme 服务**（`ctx.get('theme')` 惰性解析，`getTheme()` 读取并缓存引用稳定化、`setTheme()` 写入、`ctx.on('theme/change')` 订阅变更），宿主服务缺失时显示不可用文案；插件不把主题写进 `dsh.sidebar-rail.v1`。设置页不提供主题项；主题只在图标轨的主题浮层里切换。
 
 ## 12. 重构中删除的能力
 
@@ -216,7 +221,7 @@ transform: translateX(-100%);
 | 插件自己的折叠状态持久化（store 里的 `collapsed`、挂载时 `toggleSidebar()` 校正） | 删除。折叠状态归宿主 |
 | `openSettings` 命令探测 | 删除。账号 / 更多浮层只给「展开侧栏」，把设置入口交回宿主。2026-12-01 源码级复查确认这一删除不可逆：设置面板的 shell store 是宿主闭包私有（无公开 API / Remote 端点 / preload 桥，shortcuts 亦无 `invoke`），插件侧不存在拉起通道，完整排除链见 [ADR-0005](adr/0005-host-public-api-boundary.md) 查证表 |
 | `workspaceSessions` 辅助函数 | 删除。会话归属改用 `WorkspaceView.sessionIds` 反查 |
-| 可调的最近会话条数（`recentCount`）、浮层底部步进器、插件详情页设置块 | 删除（0.4.0）。改为分页：`PAGE_SIZE = 10` + 「显示更多」，注意力行自动突破水位；`RailSettings` 组件与 `plugins.bundle.config` 注册一并移除 |
+| 插件详情页设置块（`plugins.bundle.config`）与 `RailSettings` | 删除（0.4.0），改为宿主公开 `settings.section` 中的独立设置分区（`SettingsRail`，`id: 'dsh-sidebar-rail'`）；最近会话条数由该分区中的 `recentCount` 重建（默认 10，范围 1–100），并新增会话排序与项目展示开关 |
 
 ## 13. 容错
 
