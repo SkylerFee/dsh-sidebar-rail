@@ -414,13 +414,3 @@
 .dsr-settings-text-btn:hover, .dsr-settings-text-btn:focus-visible {
   background:var(--dsw-alias-interactive-bg-hover); color:var(--dsw-alias-label-primary); outline:none; }
 
-/* 设置页主题三选一：分段胶囊按钮，当前项用宿主品牌主色。 */
-.dsr-settings-theme-options { display:inline-flex; flex:none; gap:4px; padding:3px;
-  border:0.5px solid var(--dsw-alias-border-l3); border-radius:var(--dsw-radius-md); }
-.dsr-settings-theme-btn { height:28px; padding:0 10px; border:none; border-radius:var(--dsw-radius-sm, 8px);
-  background:transparent; color:var(--dsw-alias-label-secondary); font:inherit; font-size:12px; cursor:pointer; }
-.dsr-settings-theme-btn:hover { background:var(--dsw-alias-interactive-bg-hover); color:var(--dsw-alias-label-primary); }
-.dsr-settings-theme-btn[data-active='true'] { background:var(--dsw-alias-brand-primary);
-  color:var(--dsw-specific-sidebar-fill); }
-.dsr-settings-theme-btn:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
-.dsr-settings-theme-unavailable { font-size:12px; line-height:18px; color:var(--dsw-alias-label-tertiary); }

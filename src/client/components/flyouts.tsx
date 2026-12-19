@@ -487,10 +487,10 @@ export function AccountFlyout(props: AccountFlyoutProps): ReactNode {
 }
 
 /** 主题选项表：偏好值到字典键的显式映射（顺序与设置页一致）。 */
-const THEME_OPTIONS: readonly { readonly id: ThemePreference; readonly key: 'settings.themeLight' | 'settings.themeDark' | 'settings.themeSystem' }[] = [
-  { id: 'light', key: 'settings.themeLight' },
-  { id: 'dark', key: 'settings.themeDark' },
-  { id: 'system', key: 'settings.themeSystem' },
+const THEME_OPTIONS: readonly { readonly id: ThemePreference; readonly key: 'theme.light' | 'theme.dark' | 'theme.system' }[] = [
+  { id: 'light', key: 'theme.light' },
+  { id: 'dark', key: 'theme.dark' },
+  { id: 'system', key: 'theme.system' },
 ]
 
 /** 主题浮层的入参。 */
@@ -512,16 +512,16 @@ export function ThemeFlyout(props: ThemeFlyoutProps): ReactNode {
   return props.shell(t('rail.theme'),
     theme.available
       ? h('div', null,
-        h(Section, { title: t('settings.themeLabel') },
+        h(Section, { title: t('theme.label') },
           THEME_OPTIONS.map(({ id, key }) => h(Row, {
             key: id,
             title: t(key),
-            meta: theme.preference === id ? t('settings.themeActive') : undefined,
+            meta: theme.preference === id ? t('theme.active') : undefined,
             current: theme.preference === id,
             onClick: () => { props.onSelect(id) },
           }))),
-        h('div', { className: 'dsr-hint' }, t('settings.themeHint')))
-      : h('div', { className: 'dsr-hint' }, t('settings.themeUnavailable')))
+        h('div', { className: 'dsr-hint' }, t('theme.hint')))
+      : h('div', { className: 'dsr-hint' }, t('theme.unavailable')))
 }
 
 import { sectionIsOpen } from '../model/geometry.ts'

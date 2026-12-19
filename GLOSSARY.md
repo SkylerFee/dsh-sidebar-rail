@@ -150,7 +150,7 @@ enabled === true && official !== true && installed !== false && availability !==
 
 ## 界面主题 appearance theme
 
-宿主 `ui-theme` 服务持有的持久化偏好：`light`（浅色）、`dark`（深色）与 `system`（跟随系统，默认）。本插件只镜像读取与转发写入，不把它存进 `dsh.sidebar-rail.v1`。图标轨「界面主题」浮层与设置页「界面主题」卡片共用同一份宿主快照；宿主缺少主题服务时显示不可用文案。
+宿主 `ui-theme` 服务持有的持久化偏好：`light`（浅色）、`dark`（深色）与 `system`（跟随系统，默认）。本插件只镜像读取与转发写入，不把它存进 `dsh.sidebar-rail.v1`。只在图标轨「界面主题」浮层里切换，设置页不提供主题项；宿主缺少主题服务时浮层显示不可用文案。
 
 ## 侧栏入口展示 rail entry visibility
 

@@ -11,7 +11,6 @@ import { h } from '../jsx.ts'
 import { Boundary, Switch } from './primitives.tsx'
 import { rawKeyTranslator, type Translate } from '../locales.ts'
 import { useRailPreferences } from '../hooks/use-rail-preferences.ts'
-import { useThemeSnapshot } from '../hooks/use-theme-preference.ts'
 import { MAX_RECENT_COUNT, MIN_RECENT_COUNT } from '../model/constants.ts'
 import { CONFIGURABLE_RAIL_ENTRY_IDS, isRailEntryHidden, normalizeSessionSort } from '../model/preferences.ts'
 import { shortPath } from '../model/formatting.ts'
@@ -26,8 +25,7 @@ import {
   showAllRailEntries,
 } from '../preferences.ts'
 import type { SnapshotSelectorHook } from '../contracts.ts'
-import type { ObservableSource } from '../host-adapter.ts'
-import type { RailEntryId, ThemeSnapshotLike, ThemePreference, WorkspaceViewLike } from '../model/types.ts'
+import type { RailEntryId, WorkspaceViewLike } from '../model/types.ts'
 
 /** 设置页读取到的宿主工作区快照最小面（标准 `useWorkspaces`）。 */
 export interface WorkspaceListSnapshotLike {
@@ -40,10 +38,6 @@ export interface SettingsRailProps {
   readonly t?: Translate | undefined
   /** 宿主标准 `useWorkspaces`（设置分区标准 prop）；旧宿主缺失时退化为空列表。 */
   readonly useWorkspaces?: SnapshotSelectorHook<WorkspaceListSnapshotLike> | undefined
-  /** 注入面的主题快照源（设置注册的 inject 提供）。 */
-  readonly theme?: ObservableSource<ThemeSnapshotLike> | undefined
-  /** 注入面的主题写入（转发给宿主 ui-theme 服务）。 */
-  readonly setTheme?: ((preference: ThemePreference) => void) | undefined
 }
 
 /** 侧栏入口在设置页展示的名称（与轨上的按钮标签同源）。 */
@@ -57,12 +51,6 @@ const ENTRY_LABEL_KEYS: Record<RailEntryId, 'rail.workspace' | 'rail.tasks' | 'r
   account: 'rail.account',
 }
 
-/** 设置页主题选项：与浮层共享同一组偏好值。 */
-const THEME_CHOICES: readonly { readonly id: ThemePreference; readonly key: 'settings.themeLight' | 'settings.themeDark' | 'settings.themeSystem' }[] = [
-  { id: 'light', key: 'settings.themeLight' },
-  { id: 'dark', key: 'settings.themeDark' },
-  { id: 'system', key: 'settings.themeSystem' },
-]
 /** 工作区列表为空时使用的稳定快照。 */
 const EMPTY_WORKSPACE_SNAPSHOT: WorkspaceListSnapshotLike = { items: [] }
 
@@ -174,7 +162,6 @@ function SettingsRailBody(props: SettingsRailProps): ReactNode {
   const scope = preferences.projectScope
   const selected = new Set<string>(preferences.shownWorkspaceIds.map(String))
   const hiddenEntries = preferences.hiddenEntryIds
-  const theme = useThemeSnapshot(props.theme)
 
   const body = items.length === 0
     ? h('p', { className: 'dsr-settings-hint' }, workspacesAvailable ? t('settings.projectsEmpty') : t('settings.projectsUnavailable'))
@@ -257,22 +244,6 @@ function SettingsRailBody(props: SettingsRailProps): ReactNode {
           : null,
         body,
       ] : [])),
-    h('div', { className: 'dsr-settings-card' },
-      h('div', { className: 'dsr-settings-row' },
-        h('div', { className: 'dsr-settings-row-main' },
-          h('div', { className: 'dsr-settings-row-label' }, t('settings.themeLabel')),
-          h('div', { className: 'dsr-settings-row-hint' }, t('settings.themeHint'))),
-        theme.available
-          ? h('div', { className: 'dsr-settings-theme-options', role: 'group', 'aria-label': t('settings.themeLabel') },
-            THEME_CHOICES.map(({ id, key }) => h('button', {
-              key: id,
-              type: 'button',
-              className: 'dsr-settings-theme-btn',
-              'aria-pressed': theme.preference === id,
-              'data-active': theme.preference === id ? 'true' : undefined,
-              onClick: () => { props.setTheme?.(id) },
-            }, t(key))))
-          : h('span', { className: 'dsr-settings-theme-unavailable' }, t('settings.themeUnavailable')))),
     h('div', { className: 'dsr-settings-card' },
       h('div', { className: 'dsr-settings-row dsr-settings-row-top' },
         h('div', { className: 'dsr-settings-row-main' },

@@ -350,7 +350,6 @@ export function apply(ctx: ClientContext): void {
         return typeof bound === 'function' ? String(bound('settings.nav')) : zh['settings.nav']
       },
       locale: NS,
-      inject: () => face,
     }, (props: never) => h(SettingsRail, props))) as () => void
 
     ctx.effect(registerSettingsSection, 'dsh-sidebar-rail: settings section')

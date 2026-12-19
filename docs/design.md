@@ -210,7 +210,7 @@ transform: translateX(-100%);
 - 列表分页是组件内状态，不落盘：基础一页 = 设置里的 `recentCount`（缺省 `PAGE_SIZE = 10`），自动提升上限 `PAGE_SIZE_AUTO_MAX = 50`，只升不降，「显示更多」每次在当前有效水位上再加一页，浮层 `dismiss` / `retract` 时复位。实现见 `hooks/use-flyout.ts`（水位控制器）与 `model/workspaces.ts`（`watermarkSlice` / `requiredWatermark`），照抄宿主 `WorkspaceBrowser` 的同名机制。
 - 折叠状态**不再**由插件持久化：宿主自己持有并持久化，插件只读 `data-sidebar-collapsed`。
 - 侧栏入口展示：`hiddenEntryIds` 记录被隐藏的非工作区入口 id（`tasks` / `plugins` / `mcp` / `theme` / `more` / `account`），默认空数组 = 全部展示；`workspace` 始终展示，无法隐藏。`RailSurface` 按它条件渲染入口；若被隐藏的入口正开着浮层，`RailColumn` 的 effect 会立即 `dismiss()`（入口不在轨上，浮层不能无主残留）。隐藏入口只影响图标，不影响工作区浮层里的定时任务时钟等行内标记。
-- 侧栏入口还包含「界面主题」（`theme`，排在外链 MCP 之后、更多之前）：浮层列出浅色/深色/跟随系统三项。主题读写**只经宿主 ui-theme 服务**（`ctx.get('theme')` 惰性解析，`getTheme()` 读取并缓存引用稳定化、`setTheme()` 写入、`ctx.on('theme/change')` 订阅变更），宿主服务缺失时显示不可用文案；插件不把主题写进 `dsh.sidebar-rail.v1`。设置页「界面主题」卡片与浮层共用同一份数据源。
+- 侧栏入口还包含「界面主题」（`theme`，排在外链 MCP 之后、更多之前）：浮层列出浅色/深色/跟随系统三项。主题读写**只经宿主 ui-theme 服务**（`ctx.get('theme')` 惰性解析，`getTheme()` 读取并缓存引用稳定化、`setTheme()` 写入、`ctx.on('theme/change')` 订阅变更），宿主服务缺失时显示不可用文案；插件不把主题写进 `dsh.sidebar-rail.v1`。设置页不提供主题项；主题只在图标轨的主题浮层里切换。
 
 ## 12. 重构中删除的能力
 

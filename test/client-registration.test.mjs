@@ -153,13 +153,6 @@ test('apply registers both slots and its resources can be disposed', () => {
   assert.equal(locales[0].namespace, 'sidebarRail')
   assert.deepEqual(locales[0].keys.sort(), ['en', 'zh'])
 
-  const section = slots.find((definition) => definition.name === 'settings.section')
-  assert.ok(section, 'the rail settings must register into settings.section')
-  assert.equal(typeof section.inject, 'function', 'settings.section must carry the theme inject face')
-  const injectFace = section.inject({})
-  assert.equal(typeof injectFace.setTheme, 'function', 'settings face exposes setTheme')
-  assert.equal(typeof injectFace.theme?.getSnapshot, 'function', 'settings face exposes the theme snapshot source')
-  assert.equal(injectFace.theme.getSnapshot().available, false, 'missing host theme degrades to unavailable')
   const overlay = slots.find((definition) => definition.name === 'shell.overlay')
   assert.ok(overlay, 'the rail must register into shell.overlay')
   assert.equal(overlay.id, 'dsh-sidebar-rail.rail')
