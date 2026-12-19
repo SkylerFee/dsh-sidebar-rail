@@ -149,7 +149,7 @@ export function RailColumn(props: RailColumnProps): ReactNode {
   const panelEntries = useObservable(panels, (entries) => entries)
   const language = useObservable(locale, (snapshot) => snapshot.active)
 
-  // 偏好（置顶、隐藏项目、默认条数、会话排序）由设置页与轨共享同一份快照。
+  // 偏好（置顶、项目展示范围、默认条数、会话排序）由设置页与轨共享同一份快照。
   const preferences = useRailPreferences()
   const pins = preferences.pinnedWorkspaceIds
   const flyout = useFlyout(undefined, preferences.recentCount)
@@ -499,8 +499,8 @@ export function RailColumn(props: RailColumnProps): ReactNode {
 
   // 派生分区：置顶、普通、最近会话。两种列表策略不同，见 workspaces.ts。
   const sections = useMemo(
-    () => deriveSections(workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses, preferences.sessionSort, preferences.hiddenWorkspaceIds),
-    [workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses, preferences.sessionSort, preferences.hiddenWorkspaceIds],
+    () => deriveSections(workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses, preferences.sessionSort, preferences.projectScope, preferences.shownWorkspaceIds),
+    [workspaceItems, sessions, archivedIds, pins, language, panelCovering, statuses, preferences.sessionSort, preferences.projectScope, preferences.shownWorkspaceIds],
   )
   // 主视图正在显示的会话，供展开的项目列表使用。读与最近会话区同一个辅助函数，
   // 于是两处标同一行。

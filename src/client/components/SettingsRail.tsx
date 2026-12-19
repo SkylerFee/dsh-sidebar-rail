@@ -14,7 +14,14 @@ import { useRailPreferences } from '../hooks/use-rail-preferences.ts'
 import { MAX_RECENT_COUNT, MIN_RECENT_COUNT } from '../model/constants.ts'
 import { normalizeSessionSort } from '../model/preferences.ts'
 import { shortPath } from '../model/formatting.ts'
-import { setRecentCount, setSessionSort, setWorkspaceHidden, clearHiddenWorkspaces } from '../preferences.ts'
+import {
+  clearShownWorkspaces,
+  selectAllWorkspaces,
+  setProjectScope,
+  setRecentCount,
+  setSessionSort,
+  setWorkspaceShown,
+} from '../preferences.ts'
 import type { SnapshotSelectorHook } from '../contracts.ts'
 import type { WorkspaceViewLike } from '../model/types.ts'
 
@@ -138,30 +145,30 @@ function SettingsRailBody(props: SettingsRailProps): ReactNode {
   const workspacesAvailable = typeof props.useWorkspaces === 'function'
   const workspaceItems = readWorkspaces((snapshot) => snapshot.items)
   const items: readonly WorkspaceViewLike[] = Array.isArray(workspaceItems) ? workspaceItems : []
-  const hidden = new Set<string>(preferences.hiddenWorkspaceIds.map(String))
-  const hiddenVisibleCount = items.filter((item) => hidden.has(String(item.workspaceId))).length
+  const allIds = items.map((item) => String(item.workspaceId))
+  const scope = preferences.projectScope
+  const selected = new Set<string>(preferences.shownWorkspaceIds.map(String))
 
-  const projectRows = items.length === 0
+  const body = items.length === 0
     ? h('p', { className: 'dsr-settings-hint' }, workspacesAvailable ? t('settings.projectsEmpty') : t('settings.projectsUnavailable'))
     : h('div', { className: 'dsr-settings-project-list' }, items.map((item) => {
       const id = String(item.workspaceId)
       const title = workspaceTitle(item)
-      const isHidden = hidden.has(id)
+      const checked = selected.has(id)
       const path = shortPath(item.path)
       return h('div', { key: `project-${id}`, className: 'dsr-settings-project' },
         h('div', { className: 'dsr-settings-project-main' },
           h('div', { className: 'dsr-settings-project-title-row' },
-            h('span', { className: 'dsr-settings-project-title' }, title),
-            isHidden ? h('span', { className: 'dsr-settings-badge' }, t('settings.hiddenBadge')) : null),
+            h('span', { className: 'dsr-settings-project-title' }, title)),
           path !== '' && path !== title
             ? h('div', { className: 'dsr-settings-project-path' }, path)
             : null),
         h(Switch, {
-          checked: !isHidden,
+          checked,
           label: t('settings.showLabel', { name: title }),
           dataId: id,
           onChange: (nextVisible: boolean) => {
-            setWorkspaceHidden(id, !nextVisible)
+            setWorkspaceShown(id, nextVisible)
           },
         }))
     }))
@@ -191,22 +198,38 @@ function SettingsRailBody(props: SettingsRailProps): ReactNode {
             setSessionSort(normalizeSessionSort(event.target.value))
           },
         },
-        h('option', { value: 'updated-asc' }, t('settings.sortAsc')),
         h('option', { value: 'updated-desc' }, t('settings.sortDesc')),
+        h('option', { value: 'updated-asc' }, t('settings.sortAsc')),
         h('option', { value: 'title-asc' }, t('settings.sortTitle'))))),
     h('div', { className: 'dsr-settings-card' },
-      h('div', { className: 'dsr-settings-row dsr-settings-row-top' },
+      h('div', { className: 'dsr-settings-row' },
         h('div', { className: 'dsr-settings-row-main' },
           h('div', { className: 'dsr-settings-row-label' }, t('settings.projectsLabel')),
           h('div', { className: 'dsr-settings-row-hint' }, t('settings.projectsHint'))),
-        hiddenVisibleCount > 0
-          ? h('button', {
-            type: 'button',
-            className: 'dsr-settings-text-btn',
-            onClick: () => clearHiddenWorkspaces(),
-          }, t('settings.showAll'))
-          : null),
-      projectRows),
+        h('select', {
+          className: 'dsr-settings-select',
+          'aria-label': t('settings.projectsLabel'),
+          value: scope,
+          onChange: (event: { target: { value: string } }) => {
+            setProjectScope(event.target.value === 'selected' ? 'selected' : 'all', allIds)
+          },
+        },
+        h('option', { value: 'all' }, t('settings.scopeAll')),
+        h('option', { value: 'selected' }, t('settings.scopeSelected')))),
+      ...(scope === 'selected' ? [
+        h('div', { key: 'project-actions', className: 'dsr-settings-project-actions' },
+          h('span', { className: 'dsr-settings-project-count' }, t('settings.selectedCount', { count: items.filter((item) => selected.has(String(item.workspaceId))).length })),
+          selected.size > 0
+            ? h('button', { type: 'button', className: 'dsr-settings-text-btn', onClick: () => clearShownWorkspaces() }, t('settings.clearAll'))
+            : null,
+          allIds.length > 0
+            ? h('button', { type: 'button', className: 'dsr-settings-text-btn', onClick: () => selectAllWorkspaces(allIds) }, t('settings.selectAll'))
+            : null),
+        selected.size === 0 && items.length > 0
+          ? h('p', { className: 'dsr-settings-hint' }, t('settings.projectsNoneSelected'))
+          : null,
+        body,
+      ] : [])),
     h('p', { className: 'dsr-settings-note' }, t('settings.savedHint')))
 }
 

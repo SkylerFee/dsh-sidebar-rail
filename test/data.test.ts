@@ -290,9 +290,9 @@ test('pickedDirectory: an absolute path is required, a relative one is a failure
   assert.equal(pickedDirectory('/repo/alpha').kind, 'picked')
 })
 
-test('projectSessionRows: lists every member in host order, keeping archived rows', () => {
-  // 项目展开要回答「这个项目里到底有什么」：归档会话照列并打标记，也不截条数，
-  // 顺序照抄 sessionIds（spec 3.2）。子代理会话的过滤见下一条用例。
+test('projectSessionRows: lists every member, newest first by default, keeping archived rows', () => {
+  // 项目展开要回答「这个项目里到底有什么」：归档会话照列并打标记，也不截条数。
+  // 默认按更新时间倒序（最新在前，设置可改）；子代理会话的过滤见下一条用例。
   // 空白会话的可见性见后面两条用例（只保留当前那个）。
   const byId = {
     s1: session('s1', { displayTitle: 'first', updatedAt: 10 }),
@@ -300,9 +300,11 @@ test('projectSessionRows: lists every member in host order, keeping archived row
     s3: session('s3', { updatedAt: 20 }),
   }
   const rows = projectSessionRows(['s1', 's3', 's2'], byId, 'en')
-  assert.deepEqual(rows.map((r) => r.id), ['s1', 's3', 's2'], 'host order, not sorted by time')
+  assert.deepEqual(rows.map((r) => r.id), ['s2', 's3', 's1'], 'newest first by default')
   assert.equal(rows.length, 3, 'non-blank members are all listed')
   assert.equal(rows[1]!.title, 'title-s3')
+  const oldestFirst = projectSessionRows(['s1', 's3', 's2'], byId, 'en', [], undefined, undefined, 'updated-asc')
+  assert.deepEqual(oldestFirst.map((r) => r.id), ['s1', 's3', 's2'], 'oldest first can be selected explicitly')
 })
 
 test('projectSessionRows: subagent children are hidden, matching the host sessionVisible rule', () => {
@@ -317,7 +319,7 @@ test('projectSessionRows: subagent children are hidden, matching the host sessio
     s2: session('s2', { updatedAt: 30 }),
   }
   const rows = projectSessionRows(['s1', 'child', 's2'], byId, 'en', [], 's1')
-  assert.deepEqual(rows.map((r) => r.id), ['s1', 's2'], 'the subagent child produces no row')
+  assert.deepEqual(rows.map((r) => r.id), ['s2', 's1'], 'the subagent child produces no row; newest first by default')
 })
 
 test('projectSessionRows: an absent or junk origin never hides a real session', () => {
@@ -342,9 +344,9 @@ test('projectSessionRows: the current blank session stays visible', () => {
     blankCur: session('blankCur', { blank: true, updatedAt: 20 }),
   }
   const rows = projectSessionRows(['s1', 'blankCur'], byId, 'en', [], 'blankCur')
-  assert.deepEqual(rows.map((r) => r.id), ['s1', 'blankCur'])
-  assert.equal(rows[1]!.current, true, 'the surviving blank row is the current one')
-  assert.equal(rows[1]!.title, 'title-blankCur')
+  assert.deepEqual(rows.map((r) => r.id), ['blankCur', 's1'], 'newest first by default')
+  assert.equal(rows[0]!.current, true, 'the surviving blank row is the current one')
+  assert.equal(rows[0]!.title, 'title-blankCur')
 })
 
 test('projectSessionRows: other blank sessions are hidden', () => {
@@ -400,7 +402,8 @@ test('projectSessionRows: rows carry the host status mark, like recent rows', ()
   const rows = projectSessionRows(['run', 'wait', 'done', 'idle'], byId, 'en', [], undefined, statuses)
   assert.deepEqual(
     rows.map((r) => [r.id, r.status]),
-    [['run', 'ongoing'], ['wait', 'warning'], ['done', 'done'], ['idle', 'idle']],
+    [['idle', 'idle'], ['done', 'done'], ['wait', 'warning'], ['run', 'ongoing']],
+    'newest first by default',
   )
 })
 
@@ -445,7 +448,7 @@ test('deriveSections: normal rows keep host order when nothing is pinned', () =>
   assert.deepEqual(sections.normalRows.map((r) => r.id), ['ws1', 'ws2', 'ws3'])
 })
 
-test('deriveSections: recent sessions default to updated-time ascending (oldest first), filtered, untruncated', () => {
+test('deriveSections: recent sessions default to newest-first, filtered, and untruncated', () => {
   const byId: Record<string, SessionSummaryLike> = {}
   for (let i = 0; i < 14; i += 1) byId[`s${i}`] = session(`s${i}`, { updatedAt: i * 10 })
   byId.archived = session('archived', { updatedAt: 999 })
@@ -458,12 +461,12 @@ test('deriveSections: recent sessions default to updated-time ascending (oldest 
   // 过滤仍然生效：归档/非当前空白/子代理都不出现。
   const ids = sections.recentRows.map((row) => row.id)
   assert.ok(!ids.includes('archived') && !ids.includes('blank') && !ids.includes('sub'))
-  // 默认按更新时间正序（最早在前）：一条都不截断。
-  assert.deepEqual(ids.slice(0, 3), ['s0', 's1', 's2'])
-  assert.deepEqual(ids.at(-1), 's13')
-  // 排序规则可切换为倒序。
-  const newest = deriveSections(WORKSPACES, { byId }, ['archived'], [], 'en', false, undefined, 'updated-desc')
-  assert.deepEqual(newest.recentRows.slice(0, 3).map((r) => r.id), ['s13', 's12', 's11'])
+  // 默认按更新时间倒序（最新在前）：一条都不截断。
+  assert.deepEqual(ids.slice(0, 3), ['s13', 's12', 's11'])
+  assert.deepEqual(ids.at(-1), 's0')
+  // 排序规则可切换为正序（最早在前）。
+  const oldest = deriveSections(WORKSPACES, { byId }, ['archived'], [], 'en', false, undefined, 'updated-asc')
+  assert.deepEqual(oldest.recentRows.slice(0, 3).map((r) => r.id), ['s0', 's1', 's2'])
   // 标题排序。
   const titled = deriveSections(WORKSPACES, { byId }, ['archived'], [], 'en', false, undefined, 'title-asc')
   assert.deepEqual(titled.recentRows.slice(0, 3).map((r) => r.id), ['s0', 's1', 's10'])
@@ -479,8 +482,8 @@ test('deriveSections: the current blank session stays in recent rows', () => {
   }
   const sections = deriveSections(WORKSPACES, sessions, [], [], 'en', false)
   assert.deepEqual(sections.recentRows.map((r) => [r.id, r.active]), [
-    ['blankCur', true],
     ['normal', false],
+    ['blankCur', true],
   ])
 })
 
@@ -495,9 +498,9 @@ test('deriveSections: other blank sessions are hidden from recent rows', () => {
     },
   }
   const sections = deriveSections(WORKSPACES, sessions, [], [], 'en', false)
-  assert.deepEqual(sections.recentRows.map((r) => r.id), ['normal', 'blankCur'])
-  const newest = deriveSections(WORKSPACES, sessions, [], [], 'en', false, undefined, 'updated-desc')
-  assert.deepEqual(newest.recentRows.map((r) => r.id), ['blankCur', 'normal'])
+  assert.deepEqual(sections.recentRows.map((r) => r.id), ['blankCur', 'normal'])
+  const oldest = deriveSections(WORKSPACES, sessions, [], [], 'en', false, undefined, 'updated-asc')
+  assert.deepEqual(oldest.recentRows.map((r) => r.id), ['normal', 'blankCur'])
 })
 
 test('currentSessionId: a covering panel clears the highlight', () => {
@@ -530,7 +533,7 @@ test('deriveSections: recent rows carry the host status mark for the renderer', 
   const sections = deriveSections(WORKSPACES, sessions, [], [], 'en', false, statuses)
   assert.deepEqual(
     sections.recentRows.map((r) => [r.id, r.status]),
-    [['plain', 'idle'], ['unread', 'done'], ['wait', 'warning'], ['run', 'ongoing']],
+    [['run', 'ongoing'], ['wait', 'warning'], ['unread', 'done'], ['plain', 'idle']],
   )
 })
 
@@ -552,7 +555,7 @@ test('deriveSections: recent rows mark the session the main view shows', () => {
   }
   // 没有面板覆盖时，主视图保留的那个会话要高亮。
   const shown = deriveSections(WORKSPACES, sessions, [], [], 'en', false)
-  assert.deepEqual(shown.recentRows.map((r) => [r.id, r.active]), [['s2', true], ['s1', false]])
+  assert.deepEqual(shown.recentRows.map((r) => [r.id, r.active]), [['s1', false], ['s2', true]])
   // 有面板覆盖会话时，全部不高亮。
   const covered = deriveSections(WORKSPACES, sessions, [], [], 'en', true)
   assert.deepEqual(covered.recentRows.map((r) => r.active), [false, false])
@@ -637,8 +640,7 @@ test('pagination: a current blank session at the tail does not blow up the water
   ids.push('blankCur')
   byId.blankCur = session('blankCur', { updatedAt: 1, blank: true, retainedBy: { mainView: 1 } })
 
-  // 显式倒序，保持「当前空白会话排最后」的回归场景；默认正序时它排最前。
-  const rows = projectSessionRows(ids, byId, 'en', [], 'blankCur', undefined, 'updated-desc')
+  const rows = projectSessionRows(ids, byId, 'en', [], 'blankCur')
   assert.equal(rows.length, 30, 'every non-blank member plus the current blank one')
   assert.equal(rows.at(-1)!.blank, true, 'the surviving blank row must be marked, or pagination breaks')
   assert.equal(rows.at(-1)!.current, true)

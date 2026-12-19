@@ -177,7 +177,7 @@ enabled === true && official !== true && installed !== false && availability !==
 宿主设置面板里的本插件分区（`settings.section`，`id: 'dsh-sidebar-rail'`、`order: 30`、标签 thunk 跟随 locale）。与轨共享同一个存储键 `dsh.sidebar-rail.v1`，改完即时生效：
 
 - **默认展示会话数量** `recentCount`：每个会话列表默认展示的非空白会话条数，1–100，默认 10；也是「显示更多」每次增加的步长。
-- **会话排序规则** `sessionSort`：最近会话与展开项目中的会话共用；`updated-asc`（默认，最早在前）/ `updated-desc`（最新在前）/ `title-asc`（标题字母序）。
-- **展示的项目** `hiddenWorkspaceIds`：被关掉的项目从图标轨中隐藏，其会话同时从「最近会话」分区排除；不删除宿主数据。
+- **会话排序规则** `sessionSort`：最近会话与展开项目中的会话共用；`updated-desc`（默认，最新在前）/ `updated-asc`（最早在前）/ `title-asc`（标题字母序）。
+- **项目展示范围** `projectScope`：默认 `all` 展示全部项目；选 `selected`（「仅指定项目」）后，`shownWorkspaceIds` 里的项目才在侧栏展示，未选中的项目及其会话不进入图标轨，不删除宿主数据。首次切到 `selected`（存储里还没有该字段）时初始选中全部工作区；清空后保持为空、不展示任何项目。
 
 宿主 `settings.section` 槽从 0.2.1-rc.5 起就存在；插件只增量注册自己的 id，不动宿主分区。

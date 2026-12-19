@@ -403,9 +403,9 @@
 .dsr-settings-project-title { font-size:14px; line-height:22px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dsr-settings-project-path { font-size:12px; line-height:18px; color:var(--dsw-alias-label-tertiary);
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.dsr-settings-badge { flex:none; padding:0 5px; border-radius:var(--dsw-radius-sm, 6px);
-  font-size:11px; line-height:16px; color:var(--dsw-alias-label-secondary);
-  background:var(--dsw-alias-interactive-bg-hover); }
+/* 指定项目范围下的计数与全选/清空行，以及没有选中项目时的提示。 */
+.dsr-settings-project-actions { display:flex; align-items:center; gap:6px; padding:2px 0 8px; }
+.dsr-settings-project-count { flex:1 1 auto; min-width:0; font-size:12px; line-height:18px; color:var(--dsw-alias-label-tertiary); }
 .dsr-settings-hint, .dsr-settings-note { margin:0; font-size:12px; line-height:18px;
   color:var(--dsw-alias-label-tertiary); }
 .dsr-settings-hint { padding:12px 0 14px; }

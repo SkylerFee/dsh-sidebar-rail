@@ -10,30 +10,36 @@ import {
   MAX_RECENT_COUNT,
   MIN_RECENT_COUNT,
 } from './constants.ts'
-import type { SessionSortOrder } from './types.ts'
+import type { ProjectScope, SessionSortOrder } from './types.ts'
 
 /** 存储归一化后的完整偏好。 */
 export interface RailPreferences {
   /** 每个会话列表默认展示的非空白会话条数（也是「显示更多」的步长）。 */
   readonly recentCount: number
-  /** 会话排序规则。 */
+  /** 会话排序规则；默认更新时间倒序（最新在前）。 */
   readonly sessionSort: SessionSortOrder
-  /** 不在侧栏展示的工作区 id。 */
-  readonly hiddenWorkspaceIds: readonly string[]
+  /** 展示全部项目（默认），还是只展示 `shownWorkspaceIds` 里选中的项目。 */
+  readonly projectScope: ProjectScope
+  /** `projectScope === 'selected'` 时侧栏只展示的工作区 id；为空表示尚未选择。 */
+  readonly shownWorkspaceIds: readonly string[]
   /** 置顶的工作区 id，最近置顶在前。 */
   readonly pinnedWorkspaceIds: readonly string[]
   /** 展开中的项目工作区 id。 */
   readonly expandedProjectIds: readonly string[]
 }
 
-/** 默认会话排序：按更新时间正序（最早在前）。 */
-export const DEFAULT_SESSION_SORT: SessionSortOrder = 'updated-asc'
+/** 默认会话排序：按更新时间倒序（最新在前）。 */
+export const DEFAULT_SESSION_SORT: SessionSortOrder = 'updated-desc'
 
-/** 偏好的默认值：10 条、更新时间正序、展示全部项目。 */
+/** 默认项目范围：展示全部项目。 */
+export const DEFAULT_PROJECT_SCOPE: ProjectScope = 'all'
+
+/** 偏好的默认值：10 条、更新时间倒序、展示全部项目。 */
 export const DEFAULT_RAIL_PREFERENCES: RailPreferences = {
   recentCount: DEFAULT_RECENT_COUNT,
   sessionSort: DEFAULT_SESSION_SORT,
-  hiddenWorkspaceIds: [],
+  projectScope: DEFAULT_PROJECT_SCOPE,
+  shownWorkspaceIds: [],
   pinnedWorkspaceIds: [],
   expandedProjectIds: [],
 }
@@ -55,7 +61,7 @@ export function normalizeRecentCount(value: unknown): number {
 }
 
 /**
- * 归一化会话排序规则；未知值按默认的更新时间正序处理。
+ * 归一化会话排序规则；未知值按默认的更新时间倒序（最新在前）处理。
  * @param value - 存储或输入里的原始值。
  * @returns 受支持的排序规则。
  */
@@ -63,6 +69,15 @@ export function normalizeSessionSort(value: unknown): SessionSortOrder {
   return value === 'updated-asc' || value === 'updated-desc' || value === 'title-asc'
     ? value
     : DEFAULT_RAIL_PREFERENCES.sessionSort
+}
+
+/**
+ * 归一化项目范围；未知值按默认的「展示全部项目」处理。
+ * @param value - 存储或输入里的原始值。
+ * @returns 受支持的项目范围。
+ */
+export function normalizeProjectScope(value: unknown): ProjectScope {
+  return value === 'selected' ? 'selected' : 'all'
 }
 
 /**
@@ -84,6 +99,9 @@ export function normalizeWorkspaceIds(value: unknown): readonly string[] {
 
 /**
  * 把存储里的原始对象归一化成完整偏好（缺失字段取默认值）。
+ *
+ * 旧版的 `hiddenWorkspaceIds` 不再使用：项目展示改为 `projectScope` +
+ * `shownWorkspaceIds`（默认展示全部项目，不迁移旧的黑名单）。
  * @param raw - `readStore()` 读出的对象或任何跨边界输入。
  * @returns 字段齐全、可直接渲染的偏好。
  */
@@ -92,10 +110,25 @@ export function normalizePreferences(raw: unknown): RailPreferences {
   return {
     recentCount: normalizeRecentCount(record.recentCount),
     sessionSort: normalizeSessionSort(record.sessionSort),
-    hiddenWorkspaceIds: normalizeWorkspaceIds(record.hiddenWorkspaceIds),
+    projectScope: normalizeProjectScope(record.projectScope),
+    shownWorkspaceIds: normalizeWorkspaceIds(record.shownWorkspaceIds),
     pinnedWorkspaceIds: normalizeWorkspaceIds(record.pinnedWorkspaceIds),
     expandedProjectIds: normalizeWorkspaceIds(record.expandedProjectIds),
   }
+}
+
+/**
+ * 判断一个工作区是否应在侧栏展示。
+ *
+ * `all` = 全部项目；`selected` = 只在明确选中的集合里。空选择不展示任何项目
+ * （用户选了「指定项目」但还没勾选时，正是空白——不要悄悄退回全部）。
+ * @param workspaceId - 工作区 id。
+ * @param preferences - 当前偏好。
+ * @returns 在侧栏展示了为 true。
+ */
+export function isWorkspaceShown(workspaceId: string, preferences: Pick<RailPreferences, 'projectScope' | 'shownWorkspaceIds'>): boolean {
+  if (preferences.projectScope !== 'selected') return true
+  return preferences.shownWorkspaceIds.includes(workspaceId)
 }
 
 /** 可排序的会话行最小面：标题与最近更新时间。 */

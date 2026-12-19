@@ -103,11 +103,19 @@ export type SessionMark = 'warning' | 'ongoing' | 'done' | 'idle'
 /**
  * 侧栏图标轨的会话排序规则。
  *
- * - `updated-asc`：按更新时间正序（最早在前），默认；
- * - `updated-desc`：按更新时间倒序（最新在前）；
+ * - `updated-desc`：按更新时间倒序（最新在前），默认；
+ * - `updated-asc`：按更新时间正序（最早在前）；
  * - `title-asc`：按标题字母序。
  */
-export type SessionSortOrder = 'updated-asc' | 'updated-desc' | 'title-asc'
+export type SessionSortOrder = 'updated-desc' | 'updated-asc' | 'title-asc'
+
+/**
+ * 侧栏展示哪些项目。
+ *
+ * - `all`：默认，展示全部项目；
+ * - `selected`：只展示 `shownWorkspaceIds` 里选中的项目（此时项目选择才可用）。
+ */
+export type ProjectScope = 'all' | 'selected'
 
 
 /** 一个工作区行（置顶区与普通区共用）。 */

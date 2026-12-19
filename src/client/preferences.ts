@@ -1,8 +1,8 @@
 /**
- * 偏好读写（置顶项目、展开项目、默认展示条数、会话排序与隐藏项目）。
+ * 偏好读写（置顶项目、展开项目、默认展示条数、会话排序与项目范围）。
  *
  * 存储保存 `pinnedWorkspaceIds`、`expandedProjectIds`、`recentCount`、
- * `sessionSort` 与 `hiddenWorkspaceIds`（键 `dsh.sidebar-rail.v1`）；**分区
+ * `sessionSort`、`projectScope` 与 `shownWorkspaceIds`（键 `dsh.sidebar-rail.v1`）；**分区
  * 收起状态与列表水位都不落盘**（spec-0.5.0 §4.2、spec-0.5.1 §4）。
  *
  * 每次写入都是「先重读、再合并」，因此一个字段的写入不会覆盖另一个字段。
@@ -10,7 +10,7 @@
  */
 import { STORE_KEY } from './model/constants.ts'
 import { DEFAULT_RAIL_PREFERENCES, normalizePreferences, type RailPreferences } from './model/preferences.ts'
-import type { SessionSortOrder } from './model/types.ts'
+import type { ProjectScope, SessionSortOrder } from './model/types.ts'
 
 /**
  * 持久化的插件状态。
@@ -24,10 +24,12 @@ export interface StoredRailState {
   readonly expandedProjectIds?: readonly string[] | undefined
   /** 每个会话列表默认展示的非空白会话条数；缺失时按 `DEFAULT_RECENT_COUNT`。 */
   readonly recentCount?: number | undefined
-  /** 会话排序规则；缺失时按更新时间正序。 */
+  /** 会话排序规则；缺失时按更新时间倒序（最新在前）。 */
   readonly sessionSort?: SessionSortOrder | undefined
-  /** 不在侧栏展示的工作区 id。 */
-  readonly hiddenWorkspaceIds?: readonly string[] | undefined
+  /** 展示全部项目（`all`，默认）还是只展示选中项目（`selected`）。 */
+  readonly projectScope?: ProjectScope | undefined
+  /** `projectScope === 'selected'` 时侧栏展示的工作区 id。 */
+  readonly shownWorkspaceIds?: readonly string[] | undefined
 }
 
 /**
@@ -64,7 +66,7 @@ export function setRecentCount(count: number): number {
 }
 
 /**
- * 更新会话排序规则并落盘；未知值按默认更新时间正序。
+ * 更新会话排序规则并落盘；未知值按默认更新时间倒序（最新在前）。
  * @param order - 目标规则。
  * @returns 实际写入的排序规则。
  */
@@ -75,18 +77,53 @@ export function setSessionSort(order: SessionSortOrder): SessionSortOrder {
 }
 
 /**
- * 设置一个工作区是否在侧栏展示（隐藏/显示），写盘并返回新的隐藏列表。
- * @param workspaceId - 工作区 id。
- * @param hidden - true 表示从侧栏隐藏。
- * @returns 更新后的隐藏列表（去重、保序）。
+ * 更新项目范围（全部 / 指定项目）并落盘。
+ *
+ * 首次切到「指定项目」（存储里还没有 `shownWorkspaceIds` 字段）时，初始选中
+ * 当前全部项目，避免刚切过去侧栏突然变空；用户清空后保持为空、不会自动回填。
+ * 从「指定项目」切回「全部」时保留已选集合，方便再次切换。
+ * @param scope - 目标范围。
+ * @param allWorkspaceIds - 当前全部工作区 id（首次初始化用）。
+ * @returns 实际写入的范围。
  */
-export function setWorkspaceHidden(workspaceId: string, hidden: boolean): readonly string[] {
-  const current = normalizePreferences(readStore()).hiddenWorkspaceIds
-  const next = hidden
+export function setProjectScope(scope: ProjectScope, allWorkspaceIds?: readonly string[]): ProjectScope {
+  const store = readStore()
+  const normalized = normalizePreferences({ projectScope: scope }).projectScope
+  const hasSelection = Array.isArray(store.shownWorkspaceIds)
+  if (normalized === 'selected' && !hasSelection && Array.isArray(allWorkspaceIds) && allWorkspaceIds.length > 0) {
+    writeStore({ projectScope: normalized, shownWorkspaceIds: normalizePreferences({ shownWorkspaceIds: allWorkspaceIds }).shownWorkspaceIds })
+    return normalized
+  }
+  writeStore({ projectScope: normalized })
+  return normalized
+}
+
+/**
+ * 设置一个工作区是否在「指定项目」中被选中，写盘并返回新的选中列表。
+ * @param workspaceId - 工作区 id。
+ * @param shown - true 表示选中展示。
+ * @returns 更新后的选中列表（去重、保序）。
+ */
+export function setWorkspaceShown(workspaceId: string, shown: boolean): readonly string[] {
+  const current = normalizePreferences(readStore()).shownWorkspaceIds
+  const next = shown
     ? (current.includes(workspaceId) ? current : [...current, workspaceId])
     : current.filter((id) => id !== workspaceId)
-  writeStore({ hiddenWorkspaceIds: next })
+  writeStore({ shownWorkspaceIds: next })
   return next
+}
+
+/** 选中全部工作区（「指定项目」下的一键全选）。 */
+export function selectAllWorkspaces(allWorkspaceIds: readonly string[]): readonly string[] {
+  const next = normalizePreferences({ shownWorkspaceIds: allWorkspaceIds }).shownWorkspaceIds
+  writeStore({ shownWorkspaceIds: next })
+  return next
+}
+
+/** 清空已选项目（「指定项目」下没有任何项目展示）。 */
+export function clearShownWorkspaces(): readonly string[] {
+  writeStore({ shownWorkspaceIds: [] })
+  return []
 }
 
 /**
@@ -174,13 +211,6 @@ export function subscribeRailPreferences(listener: () => void): () => void {
       target.removeEventListener('storage', onStorage)
     }
   }
-}
-
-/**
- * 清除所有隐藏项目（恢复为默认：全部项目可见）。
- */
-export function clearHiddenWorkspaces(): void {
-  writeStore({ hiddenWorkspaceIds: [] })
 }
 
 /**
