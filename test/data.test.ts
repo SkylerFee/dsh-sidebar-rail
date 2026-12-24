@@ -55,6 +55,7 @@ import {
   flyoutSectionedHeight,
   keepsRailRevealed,
   sectionIsOpen,
+  toggleSectionState,
 } from '../src/client/model/geometry.ts'
 import { en, projectStatusLabelKey, statusLabelKey, zh } from '../src/client/locales.ts'
 import { STATUS_MARK_RANK } from '../src/client/model/constants.ts'
@@ -1339,3 +1340,20 @@ test('listPluginBundles: a rejected remote call stays rejected for the caller to
   )
 })
 
+
+test('toggleSectionState: flips from defaultOpen baseline and keeps unrelated ids', () => {
+  // 默认收起：未记录 → 第一次点击得到显式展开（false 通知 sectionIsOpen 返回 true）。
+  const opened = toggleSectionState({}, 'tasks.paused', false)
+  assert.deepEqual(opened, { 'tasks.paused': false })
+  assert.equal(sectionIsOpen(opened, 'tasks.paused', false), true)
+  const closed = toggleSectionState(opened, 'tasks.paused', false)
+  assert.deepEqual(closed, { 'tasks.paused': true })
+  assert.equal(sectionIsOpen(closed, 'tasks.paused', false), false)
+  // 不修改入参（React state 的不可变约定）。
+  const original = { 'tasks.paused': false }
+  toggleSectionState(original, 'tasks.active', true)
+  assert.deepEqual(original, { 'tasks.paused': false })
+  // 空值/未定义折叠表也能工作；其它分区记录原样保留。
+  assert.deepEqual(toggleSectionState(undefined, 'workspace.recent', true), { 'workspace.recent': true })
+  assert.deepEqual(toggleSectionState(null, 'tasks.ended', false), { 'tasks.ended': false })
+})

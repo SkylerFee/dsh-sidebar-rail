@@ -130,6 +130,28 @@ export function sectionIsOpen(
 }
 
 /**
+ * 返回点击某个分区标题后的新折叠映射。
+ *
+ * 折叠映射只记录「用户动过的分区」；没记录的 id 的展开态由 `defaultOpen` 决定。
+ * 因此翻转必须**以 defaultOpen 为基线**：默认收起的分区第一次点击应当展开
+ * （写入 false），而不是把 `undefined` 当成展开再写 true（那与默认态相同，
+ * 第一次点击看起来没反应——2026-12-24 修复的 K2）。
+ * @param folded - 当前折叠映射（不可变，返回新对象）。
+ * @param id - 分区 id，已按浮层命名空间化。
+ * @param defaultOpen - spec 规定的默认展开态。
+ * @returns 应用点击后的新折叠映射。
+ */
+export function toggleSectionState(
+  folded: FoldedSections | null | undefined,
+  id: string,
+  defaultOpen: boolean,
+): FoldedSections {
+  const currentlyOpen = sectionIsOpen(folded, id, defaultOpen)
+  // 映射存的是「是否已收起」；点击后取反，所以新值恰好等于点击前的展开态。
+  return { ...(folded ?? {}), [id]: currentlyOpen }
+}
+
+/**
  * 把浮层摆到锚点旁，同时不许它越出窗口。
  *
  * 固定的 `max-height: calc(100vh - 32px)` 忽略浮层自身偏移：窗口较矮时面板从

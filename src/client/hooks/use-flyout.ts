@@ -16,7 +16,7 @@ import { useCallback, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
 import { CLOSE_DELAY_MS, OPEN_DELAY_MS, PAGE_SIZE } from '../model/constants.ts'
 import type { FoldedSections, RailEntryId } from '../model/types.ts'
-import { DEFAULT_FLYOUT_ANCHOR, flyoutAnchorFrom } from '../model/geometry.ts'
+import { DEFAULT_FLYOUT_ANCHOR, flyoutAnchorFrom, toggleSectionState } from '../model/geometry.ts'
 import type { FlyoutAnchor, TriggerRectLike } from '../model/geometry.ts'
 import { readExpandedProjectIds, writeExpandedProjectIds } from '../preferences.ts'
 
@@ -53,8 +53,12 @@ export interface FlyoutController {
   readonly panelRef: MutableRefObject<HTMLDivElement | null>
   /** 打开浮层的图标按钮，供 Escape 回焦。 */
   readonly triggerRef: MutableRefObject<HTMLButtonElement | null>
-  /** 收起或展开一个分区。 */
-  toggleSection(id: string): void
+  /**
+   * 收起或展开一个分区。
+   * @param id - 分区 id（按浮层命名空间化）。
+   * @param defaultOpen - 该分区 spec 规定的默认展开态；决定未记录 id 的翻转基线。
+   */
+  toggleSection(id: string, defaultOpen: boolean): void
   /** 展开或收起一个项目的会话列表。 */
   toggleProject(workspaceId: string): void
   /**
@@ -168,10 +172,12 @@ export function useFlyout(appWindow: Window = window, pageSize: number = PAGE_SI
    * 折叠或展开一个分区。
    *
    * 折叠只切换挂载的内容体；面板高度由壳体决定，因此面板不会改变尺寸（验收 B4）。
+   * 翻转以 `defaultOpen` 为基线：默认收起的分区第一次点击就展开（K2 修复）。
    * @param id - 分区 id，已按浮层命名空间化。
+   * @param defaultOpen - 该分区 spec 规定的默认展开态。
    */
-  const toggleSection = useCallback((id: string) => {
-    setFoldedSections((current) => ({ ...current, [id]: current[id] !== true }))
+  const toggleSection = useCallback((id: string, defaultOpen: boolean) => {
+    setFoldedSections((current) => toggleSectionState(current, id, defaultOpen))
   }, [])
 
   /**
