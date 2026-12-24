@@ -115,7 +115,7 @@ enabled === true && official !== true && installed !== false && availability !==
 
 「项目」分区标题行右侧的按钮。点击后弹出系统目录选择器，选定后经 `workspaces.create({ path })` 登记为项目。选择器通道由 `model/directory-picker.ts` 决策：Desktop 下优先 preload 桥 `__DSH_DIRECTORY_PICKER__.pick()`，桥缺席或失败时回退宿主公开的 `uiWorkspace.pickDirectory()`（ADR-0005 第 5 条）。
 
-**只登记，不跳转、不建会话**——与宿主原生添加工作区的行为对齐。
+**登记成功后进入新项目的空白新会话**：调用宿主公开的 `uiWorkspace.startSession(workspaceId)`（与宿主自己添加工作区后的行为一致，2026-12-24 起），同时收起浮层。宿主返回值里没有可识别的 `workspaceId` 时登记仍算成功、只是留在浮层里不跳转。
 
 **选择器语言取决于通道。** 公开 `pickDirectory()` 在 macOS 上是宿主用 `osascript` 调起的 `NSOpenPanel`，标题取自硬编码的 `Select Workspace Directory`（`@deepseek-ai/dsh-host-directory-picker-native`），`NSOpenPanel.message` 不参与本地化，osascript 进程也没有宿主 app 的本地化 Info.plist，所以整窗英文。Desktop preload 桥走 Electron 的 `dialog.showOpenDialog`，无自定义文案，整窗跟随系统语言。自 2026-11-29 起插件在 Desktop 优先走桥，因此选择器跟随系统语言；只有在桥缺席/失败回退到公开 API 时（非 Desktop、或宿主移除了桥）才仍是英文，那是宿主侧的本地化缺口，插件无法修宿主。
 

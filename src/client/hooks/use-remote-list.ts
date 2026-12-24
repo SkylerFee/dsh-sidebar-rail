@@ -153,7 +153,7 @@ export function useFlyoutList<Row>(options: FlyoutListOptions<Row>): ListState<R
     // 不复位的后果是一个永久加载态：列表同时挂在两个浮层上（任务的
     // `when: ['tasks', 'workspace']`）时，在取数完成前从工作区切到任务，
     // 清理会置 live=false 并清掉超时，而新 effect 因 `active && started` 提前
-    // 返回——旧答案落不了地、新请求不发起、连 5 秒超时也消失了。
+    // 返回——旧答案落不了地、新请求不发起、连超时也消失了。
     return () => {
       live = false
       window.clearTimeout(timer)

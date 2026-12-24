@@ -30,7 +30,7 @@ The workspace flyout orders pinned projects, then projects, then recent sessions
 
 A project with no displayable sessions shows an empty-state hint. The expanded state and pinned list are stored in the current client and survive closing the flyout or refreshing; **section folding is not stored** and resets to the default when reopened.
 
-**Workspace overview**: three sections, the folder / new session / pin actions on a project row, and the Add project entry. The second half of recent sessions requires scrolling — see the next section.
+**Workspace overview**: three sections, the folder / new session / pin actions on a project row, and the Add project entry. After Add project succeeds, the flyout closes and a new blank session opens in that project (the same behavior as the host's own Add workspace); cancelling the picker stays silent. The second half of recent sessions requires scrolling — see the next section.
 
 <table>
   <tr><th>Light · Latte</th><th>Dark · Frappé</th></tr>
@@ -80,7 +80,7 @@ The task flyout groups into running, paused and ended, with only running expande
 
 Clicking a task entry or Open panel at the bottom opens the host task panel; it never runs, pauses or deletes a task, and does not promise to locate one task's detail. Editing and management happen in the host panel.
 
-A missing service, a failed response or a request past 5 seconds should show a failure hint, while a successful but empty result shows an empty state; if loading never ends, close the flyout and reopen it.
+A missing service, a failed response or a request past 10 seconds should show a failure hint, while a successful but empty result shows an empty state; if loading never ends, close the flyout and reopen it.
 
 **Default state**: only running is expanded, with Open panel at the bottom. The two active task names are blurred; their planned times are kept.
 
@@ -168,7 +168,7 @@ Preferences live in the current client's `localStorage['dsh.sidebar-rail.v1']` a
 | No rail | Focus DSH, confirm the Desktop app (macOS or Windows), the plugin enabled, the sidebar collapsed and width ≥ 768px, then move into the left-edge hot zone |
 | A session is not in the first 10 | Scroll to the end of its list and click Show more; also check the blank, archived and subagent filtering rules |
 | Tasks keep loading, or no clock appears | Close and reopen the flyout, and use the host task panel if needed |
-| Add project fails | Use the host add path from the hint; cancelling a picker never counts as a successful registration |
+| Add project fails | Use the host add path from the hint; cancelling a picker never counts as a successful registration. Waiting in the chooser is unlimited; only the registration call (RPC) timing out or failing reports an error |
 | The Add project dialog is in English | On Desktop it should follow the system language (the plugin prefers the preload bridge). English means it fell back to the public `uiWorkspace.pickDirectory()`: the host's `NSOpenPanel` via `osascript`, whose title is hard-coded (`Select Workspace Directory`) and `NSOpenPanel.message` is not localized. That fallback is a host-side gap; picking a directory still registers the project. Expanding the host sidebar and using the host's own Add button gives the localized dialog |
 | Balance or avatar missing | Rely on the host account page; never attach account credentials or balance screenshots to a report |
 | The plugin breaks navigation | Expand the native sidebar, open plugin management and disable it, keeping the host version, plugin version and reproduction steps |
