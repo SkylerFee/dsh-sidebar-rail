@@ -1,10 +1,11 @@
 /**
  * 「添加项目」流程的回归测试：重点锁定 2026-12-24 的缺陷——
- * 用户在选择器里停留超过 `REMOTE_TIMEOUT_MS` 不应被判失败。
+ * 用户在选择器里停留超过 `REMOTE_TIMEOUT_MS` 不应被判失败；
+ * 以及登记成功后把 `workspaceId` 带回给调用方用于跳转新会话。
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addProjectFlow } from '../src/client/model/add-project.ts'
+import { addProjectFlow, addedWorkspaceId } from '../src/client/model/add-project.ts'
 import type { TimerFace } from '../src/client/model/timeout.ts'
 
 /** 手动计时器替身：启用的超时回调可被测试触发。 */
@@ -48,7 +49,7 @@ test('addProjectFlow: a picker that takes longer than the timeout still succeeds
   assert.deepEqual(pending(), [], 'no timeout is armed while the user is choosing')
   // 用户“停留”很久之后才选中目录。
   releasePick?.('/Users/me/project')
-  assert.deepEqual(await flow, { kind: 'added' })
+  assert.deepEqual(await flow, { kind: 'added', workspaceId: 'w1' })
 })
 test('addProjectFlow: the create RPC is still bounded by the timeout', async () => {
   const { timer, pending, fire } = manualTimer()
@@ -108,4 +109,33 @@ test('addProjectFlow: missing verbs are failures, never a silent cancel', async 
     logger: quietLogger,
   })
   assert.deepEqual(noCreate, { kind: 'unavailable' })
+})
+test('addProjectFlow: success hands the new workspaceId back for navigation', async () => {
+  const result = await addProjectFlow({
+    pickDirectory: async () => '/Users/me/project',
+    createWorkspace: async () => ({ workspaceId: 'w-new', path: '/Users/me/project', title: 'project' }),
+    timeoutMs: 1000,
+    logger: quietLogger,
+  })
+  assert.deepEqual(result, { kind: 'added', workspaceId: 'w-new' })
+})
+
+test('addedWorkspaceId: accepts the host WorkspaceView and nested shapes, rejects junk', () => {
+  assert.equal(addedWorkspaceId({ workspaceId: 'w1' }), 'w1')
+  assert.equal(addedWorkspaceId({ workspace: { workspaceId: 'w2' } }), 'w2')
+  assert.equal(addedWorkspaceId({ workspaceId: '' }), null)
+  assert.equal(addedWorkspaceId({ workspaceId: 42 }), null)
+  assert.equal(addedWorkspaceId({}), null)
+  assert.equal(addedWorkspaceId(null), null)
+  assert.equal(addedWorkspaceId('w1'), null)
+})
+
+test('addProjectFlow: a create value without a usable id is still a successful registration', async () => {
+  const result = await addProjectFlow({
+    pickDirectory: async () => '/Users/me/project',
+    createWorkspace: async () => undefined,
+    timeoutMs: 1000,
+    logger: quietLogger,
+  })
+  assert.deepEqual(result, { kind: 'added', workspaceId: null })
 })

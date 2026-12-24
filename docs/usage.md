@@ -30,7 +30,7 @@ The workspace flyout orders pinned projects, then projects, then recent sessions
 
 A project with no displayable sessions shows an empty-state hint. The expanded state and pinned list are stored in the current client and survive closing the flyout or refreshing; **section folding is not stored** and resets to the default when reopened.
 
-**Workspace overview**: three sections, the folder / new session / pin actions on a project row, and the Add project entry. The second half of recent sessions requires scrolling — see the next section.
+**Workspace overview**: three sections, the folder / new session / pin actions on a project row, and the Add project entry. After Add project succeeds, the flyout closes and a new blank session opens in that project (the same behavior as the host's own Add workspace); cancelling the picker stays silent. The second half of recent sessions requires scrolling — see the next section.
 
 <table>
   <tr><th>Light · Latte</th><th>Dark · Frappé</th></tr>

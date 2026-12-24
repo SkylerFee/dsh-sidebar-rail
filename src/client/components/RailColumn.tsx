@@ -373,42 +373,6 @@ export function RailColumn(props: RailColumnProps): ReactNode {
   }, [pins])
 
   /**
-   * 选一个目录并登记为项目，停在浮层里。
-   *
-   * 三种结局（spec §4.5.3）：选中的目录被登记且浮层留着（不导航、不新建会话）；
-   * 取消则静默返回；失败在项目分区里显示，不让人干猜。宿主侧本身幂等——
-   * 它的 `create` 会解析已有的工作区而不是重复创建——所以选一个已登记的目录
-   * 只是重新列出它，不算失败。
-   *
-   * `pickDirectory` 在挂载的后端服务内嵌浏览器（而非原生选择器）时会拒绝
-   * （ADR-0005），这正是失败态必须是一等分支而不是兜底日志的原因。
-   */
-  const addProject = useCallback(() => {
-    setProjectAction({ phase: 'busy' })
-    // 流程编排与超时语义在 model/addProject.ts：选择阶段不设总超时（等用户
-    // 在原生对话框里选中/取消），只有登记 RPC 受 REMOTE_TIMEOUT_MS 保护。
-    void addProjectFlow({ pickDirectory, createWorkspace, timeoutMs: REMOTE_TIMEOUT_MS }).then((result) => {
-      if (result.kind === 'added' || result.kind === 'cancelled') {
-        // 取消是静默结局：不报错、不留 loading。
-        setProjectAction({ phase: 'idle' })
-        return
-      }
-      if (result.kind === 'unavailable') {
-        setProjectAction({ phase: 'failed', message: t('state.addProjectUnavailable') })
-        return
-      }
-      setProjectAction({ phase: 'failed', message: t('state.addProjectFailed') })
-    }).catch((error: unknown) => {
-      // addProjectFlow 已把预期失败收敛成结局；这里只兜住意料之外的异常，
-      // 让按钮不会永远停在 busy。
-      console.warn('[dsh-sidebar-rail] add project flow failed', error)
-      setProjectAction({ phase: 'failed', message: t('state.addProjectFailed') })
-    })
-    // `t` 刻意不作为依赖：宿主每次渲染都会给一个新的翻译函数，
-    // 列进依赖会让这个回调每次重建却毫无收益。它只把键映射到当前语言的文案。
-  }, [pickDirectory, createWorkspace, setProjectAction, t])
-
-  /**
    * 在一个项目里新建会话，然后离开浮层。
    *
    * `startSession` 是宿主自己的公开动词，接受工作区 id；它返回 void，所以这里
@@ -426,6 +390,51 @@ export function RailColumn(props: RailColumnProps): ReactNode {
       console.warn('[dsh-sidebar-rail] start session failed', error)
     }
   }, [startSession, retract])
+
+  /**
+   * 选一个目录并登记为项目，成功后跳进新项目的空白新会话。
+   *
+   * 四种结局：选中的目录登记成功后收起浮层并调用宿主 `startSession(workspaceId)`
+   * 进入该项目的空白新会话（与宿主自己添加工作区后的行为一致，2026-12-24 新需求）；
+   * 取消则静默返回；失败在项目分区里显示，不让人干猜；宿主返回值里没有可识别的
+   * `workspaceId` 时登记仍算成功，只是留在浮层里不跳转。宿主侧本身幂等——它的
+   * `create` 会解析已有的工作区而不是重复创建——所以选一个已登记的目录只是重新
+   * 列出它并在其中开一个新会话，不算失败。
+   *
+   * `pickDirectory` 在挂载的后端服务内嵌浏览器（而非原生选择器）时会拒绝
+   * （ADR-0005），这正是失败态必须是一等分支而不是兜底日志的原因。
+   */
+  const addProject = useCallback(() => {
+    setProjectAction({ phase: 'busy' })
+    // 流程编排与超时语义在 model/addProject.ts：选择阶段不设总超时（等用户
+    // 在原生对话框里选中/取消），只有登记 RPC 受 REMOTE_TIMEOUT_MS 保护。
+    void addProjectFlow({ pickDirectory, createWorkspace, timeoutMs: REMOTE_TIMEOUT_MS }).then((result) => {
+      if (result.kind === 'added') {
+        setProjectAction({ phase: 'idle' })
+        // 登记成功就跳进新项目的空白新会话（与宿主自己添加工作区后一致）。
+        // `workspaceId` 取不到时留在浮层里，登记本身仍算成功。
+        if (result.workspaceId !== null) startSessionInProject(result.workspaceId)
+        return
+      }
+      if (result.kind === 'cancelled') {
+        // 取消是静默结局：不报错、不留 loading。
+        setProjectAction({ phase: 'idle' })
+        return
+      }
+      if (result.kind === 'unavailable') {
+        setProjectAction({ phase: 'failed', message: t('state.addProjectUnavailable') })
+        return
+      }
+      setProjectAction({ phase: 'failed', message: t('state.addProjectFailed') })
+    }).catch((error: unknown) => {
+      // addProjectFlow 已把预期失败收敛成结局；这里只兜住意料之外的异常，
+      // 让按钮不会永远停在 busy。
+      console.warn('[dsh-sidebar-rail] add project flow failed', error)
+      setProjectAction({ phase: 'failed', message: t('state.addProjectFailed') })
+    })
+    // `t` 刻意不作为依赖：宿主每次渲染都会给一个新的翻译函数，
+    // 列进依赖会让这个回调每次重建却毫无收益。它只把键映射到当前语言的文案。
+  }, [pickDirectory, createWorkspace, setProjectAction, startSessionInProject, t])
 
   /**
    * 显示一个已有会话并关闭浮层。
