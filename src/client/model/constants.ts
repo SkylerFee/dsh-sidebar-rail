@@ -26,11 +26,13 @@ export const CLOSE_DELAY_MS = 200
 export const RAIL_MIN_VIEWPORT = 768
 
 /**
- * 可选远程调用的超时上限。
+ * 可选远程调用的超时上限（10 秒）。
  *
  * 挂起的 Host 调用必须以失败态收场，不能停在永远「加载中」。
+ * 这个预算同时用于任务/插件列表加载、MCP 服务器列表、账号读取与
+ * 「添加项目」的登记 RPC；目录选择阶段（等待用户操作）不设超时。
  */
-export const REMOTE_TIMEOUT_MS = 5000
+export const REMOTE_TIMEOUT_MS = 10000
 
 /**
  * 列表分页的基础水位：一屏默认显示多少条非空白会话。

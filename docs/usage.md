@@ -80,7 +80,7 @@ The task flyout groups into running, paused and ended, with only running expande
 
 Clicking a task entry or Open panel at the bottom opens the host task panel; it never runs, pauses or deletes a task, and does not promise to locate one task's detail. Editing and management happen in the host panel.
 
-A missing service, a failed response or a request past 5 seconds should show a failure hint, while a successful but empty result shows an empty state; if loading never ends, close the flyout and reopen it.
+A missing service, a failed response or a request past 10 seconds should show a failure hint, while a successful but empty result shows an empty state; if loading never ends, close the flyout and reopen it.
 
 **Default state**: only running is expanded, with Open panel at the bottom. The two active task names are blurred; their planned times are kept.
 

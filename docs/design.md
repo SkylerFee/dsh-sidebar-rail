@@ -158,7 +158,7 @@ transform: translateX(-100%);
 | 轨道显隐 | 12px 热区或轨内焦点唤出；在图标间移动只关闭或切换浮层，导航动作同时收起轨道 | 收起定时器及窗口 `pointermove` 监听随组件清理 |
 | Escape | `open !== null` 时挂 `window` keydown，关闭浮层 | effect cleanup 摘除监听 |
 | 键盘进入 | 顶部功能图标上按 `↓` / `→`，打开浮层并聚焦首个按钮；浮层内 Escape 关闭并返回触发图标 | 焦点只移到当前浮层节点 |
-| 定时任务 / 插件数据 | 每次打开拉取（`idle → loading → ready/failed`），5s 超时或服务不可用进入失败态；Promise resolve 后仍判断 `RemoteResult.ok`。任务列表在**任务浮层与工作区浮层**都会加载：后者的用途是给会话行标定时任务时钟（`useFlyoutList` 的 `when: ['tasks', 'workspace']`），两个入口共用同一份状态，只取一次。订阅 `remote.$on('schedule/changed')`：投递落库、编辑与删除后静默重读（保留已就绪的行，不闪回 loading），任务触发后排序随之更新；订阅不可用时退化为只在打开时读一次 | `live` 标记隔离过期结果，清理超时并重置请求标记，切回入口可重试；`$on` 返回的清理函数在关闭浮层或卸载时调用 |
+| 定时任务 / 插件数据 | 每次打开拉取（`idle → loading → ready/failed`），10s 超时或服务不可用进入失败态；Promise resolve 后仍判断 `RemoteResult.ok`。任务列表在**任务浮层与工作区浮层**都会加载：后者的用途是给会话行标定时任务时钟（`useFlyoutList` 的 `when: ['tasks', 'workspace']`），两个入口共用同一份状态，只取一次。订阅 `remote.$on('schedule/changed')`：投递落库、编辑与删除后静默重读（保留已就绪的行，不闪回 loading），任务触发后排序随之更新；订阅不可用时退化为只在打开时读一次 | `live` 标记隔离过期结果，清理超时并重置请求标记，切回入口可重试；`$on` 返回的清理函数在关闭浮层或卸载时调用 |
 | 账号数据 | 组件挂载后读取登录态；登录时并行读取 profile 与余额，各自保留失败占位。**按 PRD 非目标，不订阅 `account/watch`**，挂载期间切换登录态不会自动刷新，完整信息以宿主账号页为准 | 清理后忽略晚到结果 |
 | 槽注册与订阅 | `ctx.effect(...)` 包裹 overlay 注册、locale 字典、panel 条目订阅、locale 订阅 | effect dispose 自动回收 |
 | 样式 | `<style data-dsh-sidebar-rail>` 注入 `head` | 卸载时 `style.remove()` |
