@@ -28,7 +28,7 @@ import {
   STORE_KEY,
   TITLE_MARQUEE_PX_PER_MS,
 } from '../src/client/model/constants.ts'
-import { DEFAULT_FLYOUT_ANCHOR, flyoutAnchorFrom, keepsRailRevealed, pointerInHotzone, sectionIsOpen } from '../src/client/model/geometry.ts'
+import { DEFAULT_FLYOUT_ANCHOR, flyoutAnchorFrom, keepsRailRevealed, pointerInHotzone, sectionIsOpen, toggleSectionState } from '../src/client/model/geometry.ts'
 import { normalizeTasks, pickedDirectory, remoteOutcome, sessionHasActiveTask } from '../src/client/model/remote.ts'
 import { shouldMarqueeTitle, titleMarqueeFrame, titleScrollRange } from '../src/client/model/formatting.ts'
 
@@ -210,37 +210,30 @@ test('sectionIsOpen: a default-open section folds and unfolds again', () => {
   // 纯读取：默认值只在「用户还没动过」时生效。
   assert.equal(sectionIsOpen({}, 'workspace.pinned', true), true)
   // 切换 → 读取的真实序列：默认展开的分区两次点击都应生效。
-  const toggle = (folded: Record<string, boolean | undefined>, id: string) => ({
-    ...folded,
-    [id]: folded[id] !== true,
-  })
   let folded: Record<string, boolean | undefined> = {}
-  folded = toggle(folded, 'workspace.pinned')
+  folded = toggleSectionState(folded, 'workspace.pinned', true)
   assert.equal(sectionIsOpen(folded, 'workspace.pinned', true), false, 'the first click folds it')
-  folded = toggle(folded, 'workspace.pinned')
+  folded = toggleSectionState(folded, 'workspace.pinned', true)
   assert.equal(sectionIsOpen(folded, 'workspace.pinned', true), true, 'the second click opens it again')
 })
 
-test('KNOWN K2: a default-closed section needs two clicks before it opens', { todo: 'K2 既有缺陷，迁移不修；单独跟踪' }, () => {
-  // 复现 K2：「已暂停」分区默认收起，
-  // 第一次点击不展开，要再点一次才出来。
-  //
-  // 根因：折叠状态是「id → 是否已收起」的映射，而 toggle 写的是
-  // `current[id] !== true`。对**默认收起**的分区，第一次点击算出 `true`（=已收起），
-  // 与默认态相同，于是视觉上没有变化；第二次点击才变 `false`（=展开）。
-  // 默认展开的分区没有这个问题，因为它第一次点击就把 true 翻成 false。
-  //
-  // 这个用例是**缺陷复现**，不是通过项：修好之前它必须保持 todo，
-  // 不能删除断言、放宽预期或改写期望来凑绿。
-  const toggle = (folded: Record<string, boolean | undefined>, id: string) => ({
-    ...folded,
-    [id]: folded[id] !== true,
-  })
+test('K2 (fixed): a default-closed section opens on the first click', () => {
+  // 2026-12-24 修复 K2：原来这里记的是「已暂停」默认收起时第一次点击无效、
+  // 要再点一次。根因是折叠表未记录 id 时 toggle 用 `undefined !== true` 得出 true
+  // （= 已收起），与默认态相同。现在翻转以 defaultOpen 为基线，第一次点击
+  // 就写入 false（显式展开），立刻可见。
   let folded: Record<string, boolean | undefined> = {}
-  // 第一次点击：期望展开（true），实际仍收起。
-  folded = toggle(folded, 'tasks.paused')
-  assert.equal(sectionIsOpen(folded, 'tasks.paused', false), true, 'the first click should open it')
+  folded = toggleSectionState(folded, 'tasks.paused', false)
+  assert.equal(sectionIsOpen(folded, 'tasks.paused', false), true, 'the first click opens a default-closed section')
+  // 再点一次应重新收起——不能为了修第一次而破坏第二次。
+  folded = toggleSectionState(folded, 'tasks.paused', false)
+  assert.equal(sectionIsOpen(folded, 'tasks.paused', false), false, 'the second click folds it again')
+  // 同一张表里两类默认值各自独立。
+  folded = toggleSectionState(folded, 'tasks.active', true)
+  assert.equal(sectionIsOpen(folded, 'tasks.active', true), false, 'a default-open section still folds on its first click')
+  assert.equal(sectionIsOpen(folded, 'tasks.paused', false), false, 'the other section is untouched')
 })
+
 // ------------------------------------------------- 定时任务时钟标记 --
 
 /**

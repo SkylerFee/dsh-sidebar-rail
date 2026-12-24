@@ -44,8 +44,12 @@ import type {
 export interface FlyoutCommonProps {
   /** 翻译函数。 */
   readonly t: Translate
-  /** 收开一个分区。 */
-  readonly toggleSection: (id: string) => void
+  /**
+   * 收开一个分区。
+   * @param id - 分区 id（按浮层命名空间化）。
+   * @param defaultOpen - 该分区 spec 规定的默认展开态；决定未记录 id 的翻转基线。
+   */
+  readonly toggleSection: (id: string, defaultOpen: boolean) => void
   /** 分区收起状态（按浮层命名空间化的 id）。 */
   readonly foldedSections: FoldedSections
 }
@@ -58,7 +62,7 @@ export interface FlyoutCommonProps {
  * @param flyout - 分区属于哪个浮层。
  * @param name - 分区名，在该浮层内稳定。
  * @param title - 本地化标题。
- * @param defaultOpen - spec 规定的默认展开态。
+ * @param defaultOpen - spec 规定的默认展开态；也用作点击翻转的基线（K2 修复）。
  * @param children - 分区内容。
  * @param actions - 可选的标题右侧控件。
  * @returns 分区元素。
@@ -77,7 +81,7 @@ export function buildSection(
     key: id,
     title,
     open: sectionIsOpenSafe(props.foldedSections, id, defaultOpen),
-    onToggle: () => props.toggleSection(id),
+    onToggle: () => props.toggleSection(id, defaultOpen),
     actions,
   }, children)
 }

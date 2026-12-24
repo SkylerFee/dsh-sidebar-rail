@@ -92,7 +92,7 @@ A missing service, a failed response or a request past 10 seconds should show a 
   </tr>
 </table>
 
-**All groups expanded**: shows the empty states for the paused and ended groups plus the bottom entry. Those two groups had no real entries this round, so their empty-state screenshots must not be read as verified paused or ended task rows. A default-closed section needs two clicks to expand (known K2). This is a **recorded decision**: the behaviour stays as-is by product request and is no longer tracked as a defect to fix.
+**All groups expanded**: shows the empty states for the paused and ended groups plus the bottom entry. Those two groups had no real entries this round, so their empty-state screenshots must not be read as verified paused or ended task rows. **A default-closed section opens on the first click** (K2 fixed 2026-12-24: previously the default-closed Paused/Ended sections needed two clicks; the toggle baseline was “unrecorded means open”, now it is the spec default).
 
 <table>
   <tr><th>Light · All group content</th><th>Dark · All group content</th></tr>
