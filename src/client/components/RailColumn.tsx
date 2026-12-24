@@ -398,6 +398,11 @@ export function RailColumn(props: RailColumnProps): ReactNode {
         return
       }
       setProjectAction({ phase: 'failed', message: t('state.addProjectFailed') })
+    }).catch((error: unknown) => {
+      // addProjectFlow 已把预期失败收敛成结局；这里只兜住意料之外的异常，
+      // 让按钮不会永远停在 busy。
+      console.warn('[dsh-sidebar-rail] add project flow failed', error)
+      setProjectAction({ phase: 'failed', message: t('state.addProjectFailed') })
     })
     // `t` 刻意不作为依赖：宿主每次渲染都会给一个新的翻译函数，
     // 列进依赖会让这个回调每次重建却毫无收益。它只把键映射到当前语言的文案。
