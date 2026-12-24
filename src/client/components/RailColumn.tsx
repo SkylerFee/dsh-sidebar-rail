@@ -41,7 +41,6 @@ import {
   groupTasksByStatus,
   normalizePlugins,
   normalizeTasks,
-  pickedDirectory,
   sessionActivityTimes,
   sessionHasActiveTask,
 } from '../model/remote.ts'
@@ -51,6 +50,7 @@ import {
   projectSessionRows,
 } from '../model/workspaces.ts'
 import { rawKeyTranslator } from '../locales.ts'
+import { addProjectFlow } from '../model/add-project.ts'
 import { writeStore } from '../preferences.ts'
 import type {
   AccountSeat,
@@ -385,74 +385,22 @@ export function RailColumn(props: RailColumnProps): ReactNode {
    */
   const addProject = useCallback(() => {
     setProjectAction({ phase: 'busy' })
-    // AGENTS.md 硬约束 8：可选 Host 调用绝不能把界面留在永久加载态。原生选择器
-    // 可能挂起（它是经 Remote 到达的系统对话框），而 `create` 是 RPC，因此整条
-    // 序列与列表加载器一样，和同一个预算赛跑。
-    let settled = false
-    const timer = window.setTimeout(() => {
-      if (settled) return
-      settled = true
-      console.warn('[dsh-sidebar-rail] add project timed out')
+    // 流程编排与超时语义在 model/addProject.ts：选择阶段不设总超时（等用户
+    // 在原生对话框里选中/取消），只有登记 RPC 受 REMOTE_TIMEOUT_MS 保护。
+    void addProjectFlow({ pickDirectory, createWorkspace, timeoutMs: REMOTE_TIMEOUT_MS }).then((result) => {
+      if (result.kind === 'added' || result.kind === 'cancelled') {
+        // 取消是静默结局：不报错、不留 loading。
+        setProjectAction({ phase: 'idle' })
+        return
+      }
+      if (result.kind === 'unavailable') {
+        setProjectAction({ phase: 'failed', message: t('state.addProjectUnavailable') })
+        return
+      }
       setProjectAction({ phase: 'failed', message: t('state.addProjectFailed') })
-    }, REMOTE_TIMEOUT_MS)
-    /**
-     * 标记整条序列结束，让超时不再触发。
-     * @param next - 最终状态。
-     */
-    const finish = (next: { phase: 'idle' } | { phase: 'failed'; message: string }): void => {
-      if (settled) return
-      settled = true
-      window.clearTimeout(timer)
-      setProjectAction(next)
-    }
-    // 三态必须分开（spec §4.5.3，K1）：host 的 pickDirectory 在**用户取消时
-    // resolve 出 null**，只有真失败才 reject。所以判定依据是 resolve 出来的值，
-    // 不是「有没有拒绝」；成功值也绝不能在中间某一跳被丢掉——迁移前的
-    // `.then((_picked) => undefined, ...)` 正是「添加项目永远走取消分支」的根因。
-    Promise.resolve()
-      // 没有 pick 动词的宿主不能被读成「用户取消了」：那会把原因静默吞掉。
-      // 抛出去，由外层 catch 报成失败。
-      .then(() => {
-        if (typeof pickDirectory !== 'function') throw new Error('directory picker unavailable')
-        return pickDirectory()
-      })
-      // 成功值原样交给归一化函数：null / 相对路径 / 畸形值都在那里收敛。
-      .then((picked) => pickedDirectory(picked))
-      .then((outcome) => {
-        if (outcome.kind === 'cancelled') {
-          // 取消是静默结局：不报错、不留 loading。
-          finish({ phase: 'idle' })
-          return undefined
-        }
-        if (outcome.kind === 'failed') {
-          console.warn('[dsh-sidebar-rail] directory pick failed:', outcome.message)
-          finish({ phase: 'failed', message: t('state.addProjectFailed') })
-          return undefined
-        }
-        if (typeof createWorkspace !== 'function') {
-          finish({ phase: 'failed', message: t('state.addProjectUnavailable') })
-          return undefined
-        }
-        // 登记失败与选择失败分开处理：这里已经是「选到了路径但登记不上」。
-        // 宿主 create 是幂等的，选一个已登记的目录会成功返回而不是报错。
-        return Promise.resolve(createWorkspace(outcome.path)).then(
-          () => {
-            finish({ phase: 'idle' })
-          },
-          (error: unknown) => {
-            console.warn('[dsh-sidebar-rail] add project failed', error)
-            finish({ phase: 'failed', message: t('state.addProjectFailed') })
-          },
-        )
-      })
-      .catch((error: unknown) => {
-        // 选择器本身拒绝了（如挂载的后端服务内嵌浏览器，ADR-0005）。
-        console.warn('[dsh-sidebar-rail] directory pick failed', error)
-        finish({ phase: 'failed', message: t('state.addProjectFailed') })
-      })
+    })
     // `t` 刻意不作为依赖：宿主每次渲染都会给一个新的翻译函数，
-    // 列进依赖会让这个回调每次重建却毫无收益。它只把键映射到当前语言的文案，
-    // 因此过期的闭包仍读到正确的文案。
+    // 列进依赖会让这个回调每次重建却毫无收益。它只把键映射到当前语言的文案。
   }, [pickDirectory, createWorkspace, setProjectAction, t])
 
   /**
